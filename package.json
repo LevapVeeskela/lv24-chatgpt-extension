@@ -2,7 +2,7 @@
   "name": "lv24-codex-chatgpt",
   "displayName": "%extension.name%",
   "description": "%extension.description%",
-  "version": "0.9.2",
+  "version": "0.9.3",
   "publisher": "lv24",
   "private": true,
   "license": "Apache-2.0",
@@ -20,12 +20,20 @@
   "contributes": {
     "languageModelChatProviders": [
       {
-        "vendor": "lv24-codex-chatgpt",
-        "displayName": "ChatGPT (Codex)"
+        "vendor": "lv24-chatgpt-ui",
+        "displayName": "ChatGPT"
       },
       {
-        "vendor": "lv24-chatgpt-ui",
-        "displayName": "ChatGPT (UI bridge)"
+        "vendor": "lv24-chatgpt-work",
+        "displayName": "ChatGPT Work"
+      },
+      {
+        "vendor": "lv24-codex-chatgpt",
+        "displayName": "Codex"
+      },
+      {
+        "vendor": "lv24-orchestrator",
+        "displayName": "LV24 Orchestrator"
       }
     ],
     "commands": [
@@ -37,7 +45,7 @@
       {
         "command": "lv24-codex-chatgpt.refreshModels",
         "title": "%command.lv24-codex-chatgpt.refreshModels%",
-        "category": "ChatGPT (Codex)"
+        "category": "LV24"
       },
       {
         "command": "lv24-chatgpt-ui.restartApp",
@@ -254,6 +262,33 @@
           "default": 2,
           "scope": "application",
           "description": "%setting.lv24.orchestration.concurrency%"
+        },
+        "lv24.desktop.chatReasoningLevel": {
+          "type": "string",
+          "enum": [
+            "inherit",
+            "current",
+            "0",
+            "1",
+            "2"
+          ],
+          "default": "inherit",
+          "scope": "application",
+          "description": "%setting.lv24.desktop.chatReasoningLevel%"
+        },
+        "lv24.desktop.workReasoningLevel": {
+          "type": "string",
+          "enum": [
+            "inherit",
+            "current",
+            "0",
+            "1",
+            "2",
+            "3"
+          ],
+          "default": "inherit",
+          "scope": "application",
+          "description": "%setting.lv24.desktop.workReasoningLevel%"
         }
       }
     },
@@ -306,9 +341,9 @@
   "icon": "resources/icon.png",
   "repository": {
     "type": "git",
-    "url": "https://github.com/LevapVeeskela/lv24-agent-mcp.git"
+    "url": "https://github.com/LevapVeeskela/lv24-agents.git"
   },
-  "homepage": "https://github.com/LevapVeeskela/lv24-agent-mcp",
+  "homepage": "https://github.com/LevapVeeskela/lv24-agents",
   "keywords": [
     "codex",
     "chatgpt",

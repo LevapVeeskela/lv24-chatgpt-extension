@@ -6,7 +6,7 @@
 
 目前托管于私有仓库的非官方 VS Code 扩展，将原生 Codex 智能体和 Windows ChatGPT 桌面界面接入 VS Code Chat（包括兼容的 Copilot Chat 模型选择器）。管理传输方式、智能体编排、内部会话轮换及中断任务恢复，而无需重置用户可见的对话。
 
-[发行版本](https://github.com/LevapVeeskela/lv24-agent-mcp/releases) · [智能体指南](AGENTS.zh-CN.md) · [技术历史](docs/technical-history-through-0.9.0.md)
+[发行版本](https://github.com/LevapVeeskela/lv24-agents/releases) · [智能体指南](AGENTS.zh-CN.md) · [技术历史](docs/technical-history-through-0.9.0.md)
 
 > Apache-2.0 预发行版。与 OpenAI、Microsoft 或 GitHub 无官方关联。这不是通用模型 API，也不是绕过订阅、配额或服务限制的方式。请使用已授权的账户和工具，并遵守相关服务条款。
 
@@ -26,15 +26,15 @@
 
 要求：VS Code 1.146+、受信任的本地工作区；Codex 传输需要已授权并登录的 Codex CLI；可选 UI 桥接需要 Windows ChatGPT Desktop。模型与工具取决于账户和运行环境。
 
-1. 从私有 [GitHub 发行版](https://github.com/LevapVeeskela/lv24-agent-mcp/releases) 获取 VSIX，或在本地构建。
+1. 从私有 [GitHub 发行版](https://github.com/LevapVeeskela/lv24-agents/releases) 获取 VSIX，或在本地构建。
 2. 在 VS Code 执行 **Extensions: Install from VSIX...**，或运行：
 
 ```powershell
-code --install-extension .\lv24-codex-chatgpt-0.9.2.vsix --force
+code --install-extension .\lv24-codex-chatgpt-0.9.3.vsix --force
 ```
 
 3. 重新加载 VS Code，打开受信任的项目，并进入 Activity Bar 中的 **LV24 Agents**。
-4. 使用 **Check Connections**；必要时通过官方 Codex CLI 登录。在兼容模型选择器中选择 **ChatGPT (Codex)** 或 **ChatGPT (UI bridge)**。
+4. 使用 **Check Connections**；必要时通过官方 Codex CLI 登录。在兼容模型选择器中选择 **ChatGPT**、**ChatGPT Work**、**Codex** 或 **LV24 Orchestrator**。
 5. 如果同意关闭桌面应用，可执行扩展的重启命令来启用桥接。CDP 必须仅监听回环地址，不要向网络开放调试端口，也不要同时进行其他写入操作。
 
 ## 工作模式
@@ -106,3 +106,7 @@ Copyright © 2026 **[Levap Veeskela (LevapVeeskela)](https://github.com/LevapVee
 ## VS Code 安装警告
 
 VS Code 1.148.0 安装 VSIX 时可能产生 Node.js DEP0169（旧版 url.parse()）警告。使用 --trace-deprecation 在隔离配置中安装，确认警告来自 VS Code 自身 cliProcessMain.js 的扩展目录元数据查询，而不是本扩展。v0.9.2 安装成功（退出代码 0）。无需全局屏蔽警告或修改 VS Code 文件；请关注后续 VS Code 更新。
+
+## 模型目录（0.9.3）
+
+四个独立提供者：ChatGPT（普通桌面模式）、ChatGPT Work、Codex（动态 CLI/App Server 目录）与 LV24 Orchestrator（Analysis/Implementation）。Desktop 读取空闲状态下真实的模型选择菜单及可用性通知，不发送请求、不切换模式，也不显示禁用项。请手动打开每种桌面模式至少一次，并执行 **LV24: Refresh Models**。另一模式保留最近一次验证的目录并标记为 last detected；未发现的模式不会显示模型。提交前核对准确的模式和模型。旧隐藏别名仅在安全时继续可用；若旧选择不可用，请重新选择提供者。Chat 与 Work 分别设置推理档位（inherit/current/0–2 或 0–3）和 mode:model 上下文预算。Codex 目录来自所选传输；App Server model/list 不提供上下文长度，因此预算为估算值。首次发现失败时不显示静态备用目录。

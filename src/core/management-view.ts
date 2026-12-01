@@ -71,7 +71,9 @@ export class ManagementView implements vscode.TreeDataProvider<Row>,vscode.Dispo
     new Row('Transport',[],config.get<string>('codex.transport','cli'),'gear','lv24.management.transport'),
     ...['planner','worker','reviewer','writer'].map(role=>new Row(role[0].toUpperCase()+role.slice(1),[],config.get<string>('orchestration.'+role+'Model','gpt-6.2-sol'),'symbol-method','lv24.management.models')),
     new Row('Concurrency',[],String(config.get<number>('orchestration.concurrency',2)),'list-ordered','lv24.management.concurrency'),
-    new Row('Desktop reasoning',[],config.get<string>('desktop.reasoningLevel','2'),'gear','lv24.management.reasoning'),
+    new Row('Chat reasoning',[],config.get<string>('desktop.chatReasoningLevel','inherit'),'gear','lv24.management.reasoning'),
+    new Row('Work reasoning',[],config.get<string>('desktop.workReasoningLevel','inherit'),'gear','lv24.management.reasoning'),
+    new Row('Refresh model catalogs',[],undefined,'refresh','lv24-codex-chatgpt.refreshModels'),
     new Row('Context rotation threshold',[],Math.round(config.get<number>('desktop.rotationThreshold',0.75)*100)+'%','dashboard','lv24.management.rotation'),
     new Row('All extension settings',[],undefined,'settings-gear','lv24.management.settings')
    ],undefined,'settings-gear'),
@@ -119,7 +121,11 @@ export function registerManagement(context:vscode.ExtensionContext,journal:TaskJ
  register('probe',()=>view.checkConnections());
  register('refresh',()=>view.refresh());
  register('transport',()=>select('codex.transport',['cli','app-server'],'Codex transport'));
- register('reasoning',()=>select('desktop.reasoningLevel',['current','0','1','2','3'],'Desktop reasoning position (Chat 0–2, Work 0–3)'));
+ register('reasoning',async()=>{
+  const mode=await vscode.window.showQuickPick(['chat','work','legacy'],{title:'Select Desktop reasoning setting'});
+  if(!mode)return;
+  await select(mode==='legacy'?'desktop.reasoningLevel':'desktop.'+mode+'ReasoningLevel',mode==='legacy'?['current','0','1','2','3']:['inherit','current','0','1','2',...(mode==='work'?['3']:[])],'Reasoning: '+mode);
+ });
  register('concurrency',async()=>{
   const value=await vscode.window.showQuickPick(['1','2','3','4'],{title:'Maximum parallel analysts'});
   if(value!==undefined)await cfg().update('orchestration.concurrency',Number(value),vscode.ConfigurationTarget.Global);

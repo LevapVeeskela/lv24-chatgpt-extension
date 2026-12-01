@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { modelSuffix,type DesktopMode } from '../ui/catalog';
 import { runChatGptUiPrompt, type ReasoningLevel } from '../ui/app';
 import { DesktopContextManager, budgetFor, type ContextPlan } from './desktop-context';
 import { repositoryPolicy } from './repository-routing';
@@ -9,7 +10,7 @@ import type { AgentRoute } from './gateway';
 
 const contexts = new DesktopContextManager();
 
-export function desktopRoute(model: string, label: string): AgentRoute {
+export function desktopRoute(model: string, label: string, expectedMode?:DesktopMode): AgentRoute {
   const workspace = vscode.workspace.workspaceFile?.toString() ??
       vscode.workspace.workspaceFolders?.map(folder => folder.uri.toString()).join('|') ?? 'no-folder';
   return {
@@ -17,8 +18,10 @@ export function desktopRoute(model: string, label: string): AgentRoute {
     transport: 'desktop', model,
     async run(request) {
       const config = vscode.workspace.getConfiguration('lv24.desktop');
-      const level = config.get<string>('reasoningLevel','2');
-      const reasoningLevel: ReasoningLevel = level === 'current' ? 'current' : ['0','1','2','3'].includes(level) ? Number(level) as 0|1|2|3 : 2;
+      const legacyLevel=config.get<string>('reasoningLevel','2');
+      const level = expectedMode?config.get<string>(expectedMode+'ReasoningLevel','inherit'):legacyLevel;
+      const effective=level==='inherit'?legacyLevel:level;
+      const reasoningLevel: ReasoningLevel = effective === 'current' ? 'current' : ['0','1','2','3'].includes(effective) ? Number(effective) as 0|1|2|3 : 2;
       const seconds = config.get<number>('timeoutSeconds',300);
       const overrides = config.get<Record<string,unknown>>('contextBudgets',{}) ?? {};
       const threshold = config.get<number>('rotationThreshold',0.75);
@@ -31,11 +34,11 @@ export function desktopRoute(model: string, label: string): AgentRoute {
       let metrics:ContextMetrics|undefined;
       try {
         await runChatGptUiPrompt(request.prompt, label, request.signal, true, {
-          reasoningLevel, timeoutMs: Math.min(1800,Math.max(30,seconds))*1000,
+          expectedMode, reasoningLevel, timeoutMs: Math.min(1800,Math.max(30,seconds))*1000,
           stream: config.get<boolean>('stream',true), onText: request.emit,
           plan(mode,state) {
             scope = JSON.stringify([workspace,model,mode,reasoningLevel,policy]);
-            const budget=budgetFor(model.replace(/^(ui-|chatgpt-web-)/,''),mode,overrides,threshold);
+            const budget=budgetFor(expectedMode?modelSuffix(label):model.replace(/^(ui-|chatgpt-web-)/,''),mode,overrides,threshold);
             plan = contexts.plan(scope,request.transcript,state,budget,policy,reuse);
             metrics={mode,model,used:plan.estimatedUsed??plan.inputTokens,...budget,omitted:plan.omitted,reuse:plan.reuse,reason:plan.reason};
             if(request.diagnosticId)diagnostics.context(request.diagnosticId,metrics);

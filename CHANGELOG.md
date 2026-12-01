@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.3 — separated model providers
+
+- EN: Separate ChatGPT, ChatGPT Work, Codex and LV24 Orchestrator catalogs; live Desktop picker discovery and per-mode cache; exact mode checks; selected-transport Codex discovery and separate reasoning settings.
+- RU: Четыре независимых провайдера, динамические каталоги, проверка режима и отдельный reasoning.
+- 中文：四个独立提供者、动态模型目录、模式验证和独立推理设置。
+- Repository renamed to lv24-agents; extension ID, existing compatible model IDs and Apache-2.0 attribution retained. Old selections may require reselection.
+- Live ordinary Chat and App Server catalogs verified. Work catalog requires discovery in that mode. No automatic mode switch. Experimental pre-release limitations remain.
+
 ## 0.9.2 — Apache-2.0 licensing
 
 - EN: Adopt standard Apache-2.0, identify Levap Veeskela as original author in NOTICE and manifest, include license and attribution in VSIX.

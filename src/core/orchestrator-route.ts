@@ -12,10 +12,10 @@ import { log } from '../log';
 import type { AgentRoute } from './gateway';
 
 export const ORCHESTRATOR_MODELS: vscode.LanguageModelChatInformation[] = [
-  {id:'lv24-orchestrator-review',name:'LV24 Orchestrator — Analysis',family:'lv24-orchestrator',version:'0.8.0',
+  {id:'lv24-orchestrator-review',name:'Analysis',family:'lv24-orchestrator',version:'0.8.0',
     detail:'Parallel isolated analysis and synthesis (App Server)',tooltip:'Multiple Codex turns; analytical workers receive supplied text only. No repository writes.',
     maxInputTokens:24000,maxOutputTokens:12000,capabilities:{toolCalling:false,imageInput:false}},
-  {id:'lv24-orchestrator-implement',name:'LV24 Orchestrator — Implementation',family:'lv24-orchestrator',version:'0.8.0',
+  {id:'lv24-orchestrator-implement',name:'Implementation',family:'lv24-orchestrator',version:'0.8.0',
     detail:'Analysis, approved single local writer and independent review',tooltip:'Requires clean local Git workspace. Confirmation before edits. No automatic merge or push.',
     maxInputTokens:24000,maxOutputTokens:12000,capabilities:{toolCalling:false,imageInput:false}}
 ];

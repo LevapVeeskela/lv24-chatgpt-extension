@@ -6,7 +6,7 @@
 
 A private, unofficial VS Code extension that brings native Codex agents and the Windows ChatGPT Desktop interface into VS Code Chat (including compatible Copilot Chat model pickers). Manage transports, orchestrate agent workflows, rotate internal chat context, and recover interrupted tasks without resetting your visible conversation.
 
-[Releases](https://github.com/LevapVeeskela/lv24-agent-mcp/releases) · [Agent instructions](AGENTS.md) · [Architecture / technical history](docs/technical-history-through-0.9.0.md)
+[Releases](https://github.com/LevapVeeskela/lv24-agents/releases) · [Agent instructions](AGENTS.md) · [Architecture / technical history](docs/technical-history-through-0.9.0.md)
 
 > Apache-2.0 pre-release. Not affiliated with OpenAI, Microsoft or GitHub. This is not a model-only API, free subscription replacement or a way to bypass quotas. Use authorized accounts, tools and applicable service terms.
 
@@ -26,15 +26,15 @@ A private, unofficial VS Code extension that brings native Codex agents and the 
 
 Requirements: VS Code 1.146+; trusted local workspace; an authorized, signed-in Codex CLI for Codex; Windows ChatGPT Desktop for the optional UI bridge. Model and tool availability depend on the account and runtime.
 
-1. Obtain the matching VSIX from the private [GitHub release](https://github.com/LevapVeeskela/lv24-agent-mcp/releases) or build it locally.
+1. Obtain the matching VSIX from the private [GitHub release](https://github.com/LevapVeeskela/lv24-agents/releases) or build it locally.
 2. In VS Code run **Extensions: Install from VSIX...**, or:
 
 ```powershell
-code --install-extension .\lv24-codex-chatgpt-0.9.2.vsix --force
+code --install-extension .\lv24-codex-chatgpt-0.9.3.vsix --force
 ```
 
 3. Reload VS Code, open a trusted project, and open **LV24 Agents** in the Activity Bar.
-4. Use **Check Connections**. For Codex, sign in using the official CLI if needed. Select a model from **ChatGPT (Codex)** or **ChatGPT (UI bridge)** in a compatible VS Code Chat model picker.
+4. Use **Check Connections**. For Codex, sign in using the official CLI if needed. Select a model from **ChatGPT**, **ChatGPT Work**, **Codex**, or **LV24 Orchestrator** in a compatible VS Code Chat model picker.
 5. For Desktop, enable the local UI bridge using the extension's restart command only if you accept the restart. Keep CDP loopback-only, close other writers, and do not expose the debug port.
 
 ## Choose a workflow
@@ -110,3 +110,7 @@ Copyright © 2026 **[Levap Veeskela (LevapVeeskela)](https://github.com/LevapVee
 ## VS Code installation warning
 
 On VS Code 1.148.0, installing the VSIX may emit Node.js DEP0169 (legacy url.parse()). An isolated-profile install with --trace-deprecation confirmed that the warning originates in VS Code’s own cliProcessMain.js gallery metadata lookup, not the extension. Installation of v0.9.2 succeeded (exit code 0). No global warning suppression or VS Code patch is needed; check future VS Code updates for the upstream fix.
+
+## Model catalogs (0.9.3)
+
+The four providers are separate: ChatGPT (normal Desktop), ChatGPT Work (Work Desktop), Codex (dynamic CLI or App Server catalog), and LV24 Orchestrator (Analysis/Implementation). Desktop reads the actual idle model picker, including availability notices; it does not send a prompt, switch modes or list disabled items. Open each Desktop mode manually at least once and run **LV24: Refresh Models** to discover its catalog. The other mode retains the last verified snapshot, marked last detected; an undiscovered mode has no models. Every new Desktop selection checks the exact mode and model before sending. Old hidden aliases can still be routed where safe; if your old selection is unavailable, select the new provider. Chat and Work have independent reasoning settings (inherit/current/positions 0–2 or 0–3 respectively) and mode:model context budgets. Codex catalogs come from the selected transport; App Server model/list does not supply context size, so its advertised token budgets are estimates. No static fallback catalog is advertised on a fresh failure.

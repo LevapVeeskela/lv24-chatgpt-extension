@@ -37,5 +37,7 @@
   "setting.lv24.orchestration.workerModel": "分析工作阶段的 Codex 模型标识，必须对账户可用。",
   "setting.lv24.orchestration.reviewerModel": "审查阶段的 Codex 模型标识，必须对账户可用。",
   "setting.lv24.orchestration.writerModel": "写入阶段的 Codex 模型标识，必须对账户可用。",
-  "setting.lv24.orchestration.concurrency": "最大并行分析智能体数；写入智能体始终仅一个且需单独批准。"
+  "setting.lv24.orchestration.concurrency": "最大并行分析智能体数；写入智能体始终仅一个且需单独批准。",
+  "setting.lv24.desktop.chatReasoningLevel": "Chat 推理档位：0–2。inherit 使用通用桌面设置。",
+  "setting.lv24.desktop.workReasoningLevel": "Work 推理档位：0–3。inherit 使用通用桌面设置。"
 }

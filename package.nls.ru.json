@@ -37,5 +37,7 @@
   "setting.lv24.orchestration.workerModel": "ID модели Codex для аналитического работника. Модель должна быть доступна аккаунту.",
   "setting.lv24.orchestration.reviewerModel": "ID модели Codex для ревью. Модель должна быть доступна аккаунту.",
   "setting.lv24.orchestration.writerModel": "ID модели Codex для Writer. Модель должна быть доступна аккаунту.",
-  "setting.lv24.orchestration.concurrency": "Максимум параллельных аналитиков. Writer всегда один и требует отдельного подтверждения."
+  "setting.lv24.orchestration.concurrency": "Максимум параллельных аналитиков. Writer всегда один и требует отдельного подтверждения.",
+  "setting.lv24.desktop.chatReasoningLevel": "Позиция reasoning Chat: 0–2. inherit использует общую настройку Desktop.",
+  "setting.lv24.desktop.workReasoningLevel": "Позиция reasoning Work: 0–3. inherit использует общую настройку Desktop."
 }

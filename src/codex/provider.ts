@@ -1,7 +1,9 @@
 import * as vscode from 'vscode';
 import { findCodexBinary, loadCodexModels, runCodex } from './cli';
 import { runAppServer } from './app-server';
-import { FALLBACK_CATALOG, type CodexCatalogModel } from './models';
+import type { CodexCatalogModel } from './models';
+import { loadAppServerModels } from './app-server-catalog';
+import * as os from 'node:os';
 import { errorMessage, log } from '../log';
 import { AgentGateway } from '../core/gateway';
 import { desktopModels } from '../core/models';
@@ -12,8 +14,8 @@ import { desktopRoute } from '../core/desktop-route';
 import { ORCHESTRATOR_MODELS, orchestratorRoute } from '../core/orchestrator-route';
 
 function toModelInfo(model: CodexCatalogModel): vscode.LanguageModelChatInformation {
-  const contextWindow = model.context_window ?? model.max_context_window ?? 500_000;
-  const maxInputTokens = Math.max(32_000, contextWindow - 16_000);
+  const contextWindow = model.context_window ?? model.max_context_window ?? 48_000;
+  const maxInputTokens = Math.max(1, contextWindow - 16_000);
 
   return {
     id: model.slug,
@@ -38,6 +40,9 @@ const UI_ALIASES = desktopModels(true);
 export class CodexChatProvider implements vscode.LanguageModelChatProvider, vscode.Disposable {
   constructor(private readonly gateway: AgentGateway) {}
   private models: vscode.LanguageModelChatInformation[] = [];
+  private catalogTransport = '';
+  private checkedAt = 0;
+  private pending?: Promise<vscode.LanguageModelChatInformation[]>;
   private readonly changeEmitter = new vscode.EventEmitter<void>();
 
   readonly onDidChangeLanguageModelChatInformation = this.changeEmitter.event;
@@ -46,27 +51,29 @@ export class CodexChatProvider implements vscode.LanguageModelChatProvider, vsco
     options: vscode.PrepareLanguageModelChatModelOptions,
     _token: vscode.CancellationToken
   ): Promise<vscode.LanguageModelChatInformation[]> {
-    if (options.silent && this.models.length > 0) {
-      return this.models;
-    }
-
-    try {
-      const binary = findCodexBinary();
-      const catalog = await loadCodexModels(binary);
-      this.models = [...ORCHESTRATOR_MODELS, ...UI_ALIASES.map(alias => alias.info), ...catalog.map(toModelInfo)];
-      log(`Loaded ${this.models.length} models from ${binary}.`);
-      return this.models;
-    } catch (error) {
-      const message = errorMessage(error);
-      log(`Model catalog request failed: ${message}`);
-      if (!options.silent) {
-        void vscode.window.showErrorMessage(`ChatGPT (Codex): ${message}`);
+    const transport=vscode.workspace.getConfiguration('lv24.codex').get<string>('transport','cli');
+    if(_token.isCancellationRequested)return [];
+    if(this.pending){await this.pending;if(_token.isCancellationRequested)return [];}
+    if(this.catalogTransport===transport&&Date.now()-this.checkedAt<30000)return this.models;
+    if(this.catalogTransport!==transport){this.models=[];this.catalogTransport=transport;}
+    this.checkedAt=Date.now();
+    this.pending=(async()=>{
+      try{
+        const binary=findCodexBinary();
+        const folders=vscode.workspace.workspaceFolders??[];
+        const cwd=vscode.workspace.isTrusted&&folders.length===1&&folders[0].uri.scheme==='file'?folders[0].uri.fsPath:os.homedir();
+        const catalog=transport==='app-server'?await loadAppServerModels(binary,cwd):await loadCodexModels(binary);
+        this.models=[...new Map(catalog.map(m=>[m.slug,toModelInfo(m)])).values()];
+        log('Loaded '+this.models.length+' Codex models via '+transport+'.');
+      }catch(error){
+        log('Codex model catalog failed: '+errorMessage(error));
+        if(!options.silent)void vscode.window.showWarningMessage('Codex catalog unavailable. Refresh models after checking the connection.');
+        this.models=this.models.map(m=>({...m,detail:'Last detected; catalog refresh unavailable'}));
       }
-      if (this.models.length === 0) {
-        this.models = [...ORCHESTRATOR_MODELS, ...UI_ALIASES.map(alias => alias.info), ...FALLBACK_CATALOG.map(toModelInfo)];
-      }
       return this.models;
-    }
+    })().finally(()=>{this.pending=undefined;});
+    const models=await this.pending;
+    return _token.isCancellationRequested?[]:models;
   }
 
   async provideLanguageModelChatResponse(
@@ -86,7 +93,9 @@ export class CodexChatProvider implements vscode.LanguageModelChatProvider, vsco
       const cwd = folders[0].uri.fsPath;
       if (ORCHESTRATOR_MODELS.some(m=>m.id===model.id)) return orchestratorRoute(model.id,cwd,folders[0].uri.toString());
       const config = vscode.workspace.getConfiguration('lv24.codex');
-      const useAppServer = config.get<string>('transport', 'cli') === 'app-server';
+      const transport = config.get<string>('transport', 'cli');
+      if(this.catalogTransport===transport&&this.models.length&&!this.models.some(m=>m.id===model.id))throw Error('Codex model is no longer in the detected catalog. Refresh models.');
+      const useAppServer = transport === 'app-server';
       const askApproval = config.get<string>('approvalMode', 'deny') === 'ask';
       return {
         resource: 'codex-workspace:' + (process.platform === 'win32' ? cwd.toLowerCase() : cwd),
@@ -139,7 +148,7 @@ export class CodexChatProvider implements vscode.LanguageModelChatProvider, vsco
   }
 
   refresh(): void {
-    this.models = [];
+    this.checkedAt = 0;
     this.changeEmitter.fire();
   }
 

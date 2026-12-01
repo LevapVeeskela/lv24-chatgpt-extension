@@ -35,3 +35,5 @@ export function desktopModels(legacyAlias = false): DesktopModel[] {
     };
   });
 }
+
+export const legacyDesktopModels=desktopModels;

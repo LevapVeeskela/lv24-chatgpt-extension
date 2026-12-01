@@ -12,7 +12,8 @@ interface Session { scope: string; prefix: string; identity: string; used: numbe
 export function budgetFor(model: string, mode: string, overrides: Record<string,unknown> = {}, threshold = 0.75): ContextBudget {
   const family = model.includes('5.6') ? 24_000 : model.includes('6.2') ? 48_000 : 32_000;
   const key = mode + ':' + model;
-  const value = overrides[key] ?? overrides[model];
+  const legacy = mode==='work'&&['gpt-6.2-sol','gpt-6-sol'].includes(model)?model.slice(0,-4):undefined;
+  const value = overrides[key] ?? (legacy?overrides[mode+':'+legacy]:undefined) ?? overrides[model] ?? (legacy?overrides[legacy]:undefined);
   const limit = typeof value === 'number' && Number.isInteger(value) && value >= 2048 && value <= 1_000_000 ? value : family;
   return {limit,reserve:Math.min(8192,Math.floor(limit/4)),threshold:Number.isFinite(threshold) ? Math.max(0.5,Math.min(0.9,threshold)) : 0.75};
 }

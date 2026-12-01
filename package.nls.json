@@ -37,5 +37,7 @@
   "setting.lv24.orchestration.workerModel": "Codex model slug for the worker stage. Must be available to your account.",
   "setting.lv24.orchestration.reviewerModel": "Codex model slug for the reviewer stage. Must be available to your account.",
   "setting.lv24.orchestration.writerModel": "Codex model slug for the writer stage. Must be available to your account.",
-  "setting.lv24.orchestration.concurrency": "Maximum concurrent analytical workers; writer is always single and separately approved."
+  "setting.lv24.orchestration.concurrency": "Maximum concurrent analytical workers; writer is always single and separately approved.",
+  "setting.lv24.desktop.chatReasoningLevel": "Chat reasoning position; inherit uses the existing Desktop setting. Chat supports 0–2.",
+  "setting.lv24.desktop.workReasoningLevel": "Work reasoning position; inherit uses the existing Desktop setting. Work supports 0–3."
 }
