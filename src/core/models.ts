@@ -30,7 +30,7 @@ export function desktopModels(legacyAlias = false): DesktopModel[] {
         detail: 'Experimental ChatGPT desktop bridge',
         tooltip: 'Runs a text request in the ChatGPT desktop app; app owns its tools.',
         maxInputTokens: 484_000, maxOutputTokens: 16_000,
-        capabilities: { toolCalling: false, imageInput: false }
+        capabilities: { toolCalling: 0, imageInput: false }
       }
     };
   });

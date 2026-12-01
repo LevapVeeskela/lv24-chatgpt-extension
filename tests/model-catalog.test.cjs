@@ -119,6 +119,8 @@ test('provider returns separated models immediately even with pending discovery'
   assert.ok(models.every(m=>m.detail.includes('not verified')));
   assert.ok(models.every(m=>m.id.startsWith('chatgpt-web-')));
   assert.ok(workModels.every(m=>m.id.startsWith('chatgpt-work-')));
+  assert.ok(models.every(m=>m.capabilities?.toolCalling===0),'Chat models must explicitly advertise a zero-tool limit to the host.');
+  assert.ok(workModels.every(m=>m.capabilities?.toolCalling===0),'Work models must explicitly advertise a zero-tool limit to the host.');
   await chat.provideLanguageModelChatResponse(models[0],[],{},undefined,token);
   assert.deepEqual(routed,{model:'chatgpt-web-gpt-6.2',label:'GPT-6.2',mode:'chat',selection:{}});
   const schema=models[0].configurationSchema.properties;

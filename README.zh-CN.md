@@ -20,6 +20,7 @@
 | 仓库路由 | App Server 发现真实 MCP 工具，先验证 Desktop Commander，再验证 GitHub 仓库、分支和 HEAD；CLI/Desktop 使用智能体指令。 |
 | 智能体编排 | Analysis 和 Implementation 虚拟模型；规划器、1–4 个分析智能体、依赖调度、综合与单个明确批准的写入智能体。 |
 | 记忆与恢复 | 本地任务元数据、Git 检查点、用户维护的项目笔记和未解决任务。 |
+| 启动连接初始化 | VS Code 启动后初始化 ChatGPT Desktop CDP、Remote Desktop Commander、Codex 模型目录和只读 MCP 检查。 |
 | 管理面板 | LV24 Agents 原生侧边栏：连接诊断、角色设置、任务依赖、进度及估算上下文。 |
 
 ## 安装
@@ -30,12 +31,12 @@
 2. 在 VS Code 执行 **Extensions: Install from VSIX...**，或运行：
 
 ```powershell
-code --install-extension .\lv24-codex-chatgpt-0.9.7.vsix --force
+code --install-extension .\lv24-codex-chatgpt-0.9.9.vsix --force
 ```
 
 3. 重新加载 VS Code，打开受信任的项目，并进入 Activity Bar 中的 **LV24 Agents**。
-4. 使用 **Check Connections**；必要时通过官方 Codex CLI 登录。在兼容模型选择器中选择 **ChatGPT**、**ChatGPT Work**、**Codex** 或 **LV24 Orchestrator**。
-5. 如果同意关闭桌面应用，可执行扩展的重启命令来启用桥接。CDP 必须仅监听回环地址，不要向网络开放调试端口，也不要同时进行其他写入操作。
+4. 默认情况下，如果 ChatGPT Desktop 已关闭，LV24 会使用本地 CDP 启动它；仅当未检测到运行中的远程进程时才启动官方 Remote Desktop Commander；预热 Codex 模型目录，并在打开一个受信任的本地工作区时执行有时限的只读 MCP 检查。
+5. 如果 ChatGPT 已打开但没有 CDP，LV24 会先询问是否重启；请先保存草稿并结束活动响应。可使用 **LV24: Connect All Services** 手动重试。进程检测会避免重复启动 Remote Commander，但本身不能证明云端注册成功。CDP 必须仅监听回环地址，切勿向网络公开调试端口。
 
 ## 工作模式
 
@@ -54,6 +55,7 @@ code --install-extension .\lv24-codex-chatgpt-0.9.7.vsix --force
   "lv24.codex.approvalMode": "deny",
   "lv24.desktop.reasoningLevel": "2",
   "lv24.desktop.stream": true,
+  "lv24.desktop.timeoutSeconds": 900,
   "lv24.desktop.reuseVerifiedChat": true,
   "lv24.desktop.rotationThreshold": 0.75,
   "lv24.desktop.contextBudgets": {
@@ -79,7 +81,7 @@ code --install-extension .\lv24-codex-chatgpt-0.9.7.vsix --force
 
 | 现象 | 处理方式 |
 | --- | --- |
-| Desktop 不可用 | 检查应用、网络、CDP 和模式；运行 Check Connections。不要绕过禁用的发送按钮。 |
+| Desktop 不可用 | 检查应用、网络、本地 CDP 和模式；运行 Check Connections。如果 127.0.0.1:9222 不可用，先保存未发送草稿，再运行 **Restart ChatGPT app with UI bridge**；该命令会关闭并重新打开 Desktop。不要绕过禁用的发送按钮。 |
 | modelNotFound | 验证账户和模型，选择有权限的模型。不得自动重试已启动任务。 |
 | GitHub 回退未确认 | 检查连接、仓库映射、工作树和 HEAD；不一致时先人工核对。 |
 | 任务中断 | 使用 Review Unresolved Tasks，核对文件和 Git 状态后手动确认；不自动重放。 |

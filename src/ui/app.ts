@@ -78,6 +78,10 @@ export async function isBridgeReady(): Promise<boolean> {
   }
 }
 
+export function isChatGptRunning(): boolean {
+  return Boolean(runPowerShell('(Get-Process ChatGPT -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Id)'));
+}
+
 export async function waitForBridge(timeoutMs = 30_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -338,7 +342,7 @@ async function snapshot(client: CdpClient): Promise<ResponseSnapshot> {
 
 async function waitForAnswer(client: CdpClient, baseline: ResponseSnapshot, signal: AbortSignal,
     options: DesktopRequestOptions): Promise<string> {
-  const deadline = Date.now() + (options.timeoutMs ?? 300_000);
+  const deadline = Date.now() + (options.timeoutMs ?? 900_000);
   const tracker = new ResponseTracker(baseline.count, baseline.userCount, options.onText ?? (()=>{}), !!options.onText && options.stream !== false, baseline.turnKeys,true);
   const notified=new Set<ManualAction>();
   let waiting:ManualAction|undefined;

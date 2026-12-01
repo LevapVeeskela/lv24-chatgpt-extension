@@ -33,7 +33,7 @@ export class ChatGptUiProvider implements vscode.LanguageModelChatProvider, vsco
     detail:active?(m.notice||'Detected in Desktop picker'):description,
     tooltip:[m.notice,'Desktop '+this.mode+'; '+(snapshot.checkedAt?'catalog checked '+new Date(snapshot.checkedAt).toISOString():'previously known label, not verified for this account')+'. Exact model and mode are rechecked before sending.'].filter(Boolean).join(' '),
     ...(config.get<boolean>('nativeModelPicker',true)?desktopConfiguration(this.mode,budget.limit):{maxInputTokens:Math.max(1,budget.limit-budget.reserve),maxOutputTokens:budget.reserve}),
-    capabilities:{toolCalling:false,imageInput:false}};
+    capabilities:{toolCalling:0,imageInput:false}};
   });
  }
  async provideLanguageModelChatResponse(model:vscode.LanguageModelChatInformation,messages:readonly vscode.LanguageModelChatRequestMessage[],_options:vscode.ProvideLanguageModelChatResponseOptions,progress:vscode.Progress<vscode.LanguageModelResponsePart>,token:vscode.CancellationToken){

@@ -20,6 +20,7 @@ A private, unofficial VS Code extension that brings native Codex agents and the 
 | Repository routing | App Server discovers actual MCP tools, checks Remote Desktop Commander first, then verified GitHub repository/branch/HEAD before submission. CLI and Desktop use agent instructions. |
 | Orchestration | Virtual Analysis and Implementation models; planner, 1–4 analytical workers, dependency scheduler, synthesis and an explicitly approved single writer. |
 | Memory and recovery | Local task metadata, Git checkpoints, manually maintained project notes, unresolved-task review. |
+| Startup bootstrap | Initializes ChatGPT Desktop CDP, Remote Desktop Commander, Codex model discovery and read-only MCP checks after VS Code startup. |
 | Management | Native LV24 Agents sidebar with connection checks, role settings, task dependencies, progress and estimated context. |
 
 ## Installation
@@ -30,12 +31,12 @@ Requirements: VS Code 1.146+; trusted local workspace; an authorized, signed-in 
 2. In VS Code run **Extensions: Install from VSIX...**, or:
 
 ```powershell
-code --install-extension .\lv24-codex-chatgpt-0.9.7.vsix --force
+code --install-extension .\lv24-codex-chatgpt-0.9.9.vsix --force
 ```
 
 3. Reload VS Code, open a trusted project, and open **LV24 Agents** in the Activity Bar.
-4. Use **Check Connections**. For Codex, sign in using the official CLI if needed. Select a model from **ChatGPT**, **ChatGPT Work**, **Codex**, or **LV24 Orchestrator** in a compatible VS Code Chat model picker.
-5. For Desktop, enable the local UI bridge using the extension's restart command only if you accept the restart. Keep CDP loopback-only, close other writers, and do not expose the debug port.
+4. By default, LV24 automatically starts ChatGPT Desktop with loopback CDP if it is closed, starts the official Remote Desktop Commander agent only if no remote process is already running, warms the Codex model catalog, and runs a bounded read-only MCP probe when one trusted local workspace is open.
+5. If ChatGPT is already open without CDP, LV24 asks before restarting it; save drafts and finish active responses first. Use **LV24: Connect All Services** to retry manually. Remote Commander process detection avoids duplicate launchers but does not itself prove cloud registration. Keep CDP loopback-only and never expose the debug port.
 
 ## Choose a workflow
 
@@ -56,6 +57,7 @@ Open user settings JSON or the LV24 sidebar. These are optional choices, not aut
   "lv24.codex.approvalMode": "deny",
   "lv24.desktop.reasoningLevel": "2",
   "lv24.desktop.stream": true,
+  "lv24.desktop.timeoutSeconds": 900,
   "lv24.desktop.reuseVerifiedChat": true,
   "lv24.desktop.rotationThreshold": 0.75,
   "lv24.desktop.contextBudgets": {
@@ -81,7 +83,7 @@ Set plannerModel, workerModel, reviewerModel and writerModel under lv24.orchestr
 
 | Symptom | Action |
 | --- | --- |
-| Desktop unavailable | Check app, network, local CDP and mode; use Check Connections. Never bypass a disabled send control. |
+| Desktop unavailable | Check app, network, local CDP and mode; use Check Connections. If 127.0.0.1:9222 is unavailable, save unsent drafts and run **Restart ChatGPT app with UI bridge**; this closes and reopens Desktop. Never bypass a disabled send control. |
 | modelNotFound / access error | Verify the account and selected model; choose an authorized model. Do not automatically retry a started task. |
 | GitHub fallback unverified | Verify connector, mapping, clean working tree and matching remote HEAD. Dirty or divergent repositories require reconciliation. |
 | Interrupted operation | Review Unresolved Tasks, inspect actual files and Git state, then acknowledge manually. No automatic replay. |

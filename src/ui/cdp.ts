@@ -1,3 +1,5 @@
+import { DesktopRequestStateError } from './request-state';
+
 interface SocketMessage { readonly data: string }
 interface SocketLike {
   send(data: string): void;
@@ -47,15 +49,16 @@ export class CdpClient {
   private readonly pending = new Map<number, PendingCall>();
 
   static async connect(port = 9222): Promise<CdpClient> {
-    const url = await getChatGptTarget(port);
-    const Constructor = (globalThis as unknown as { WebSocket?: WebSocketConstructor }).WebSocket;
-    if (!Constructor) throw new Error('This VS Code runtime has no WebSocket client.');
-    const socket = new Constructor(url);
-    const client = new CdpClient(socket);
-    socket.addEventListener('message', event => client.handleMessage(event.data));
-    socket.addEventListener('close', () => client.failAll('ChatGPT app connection closed.'));
-    socket.addEventListener('error', () => client.failAll('ChatGPT app connection failed.'));
+    let client: CdpClient | undefined;
     try {
+      const url = await getChatGptTarget(port);
+      const Constructor = (globalThis as unknown as { WebSocket?: WebSocketConstructor }).WebSocket;
+      if (!Constructor) throw new Error('This VS Code runtime has no WebSocket client.');
+      const socket = new Constructor(url);
+      client = new CdpClient(socket);
+      socket.addEventListener('message', event => client?.handleMessage(event.data));
+      socket.addEventListener('close', () => client?.failAll('ChatGPT app connection closed.'));
+      socket.addEventListener('error', () => client?.failAll('ChatGPT app connection failed.'));
       await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('CDP connection timed out.')), TIMEOUT);
         const finish = (error?: Error) => {
@@ -69,8 +72,9 @@ export class CdpClient {
       if (client.closed) throw new Error('CDP connection closed.');
       return client;
     } catch (error) {
-      client.close();
-      throw error;
+      client?.close();
+      if (error instanceof DesktopRequestStateError) throw error;
+      throw new DesktopRequestStateError('bridge-unavailable', error);
     }
   }
 

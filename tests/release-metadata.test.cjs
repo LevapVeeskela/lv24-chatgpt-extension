@@ -4,6 +4,21 @@ const fs=require('node:fs'),path=require('node:path');
 const root=path.join(__dirname,'..');
 const read=f=>fs.readFileSync(path.join(root,f),'utf8');
 const manifest=JSON.parse(read('package.json'));
+test('Activity Bar container IDs satisfy VS Code manifest constraints and map to views',()=>{
+ const containers=manifest.contributes.viewsContainers?.activitybar??[];
+ assert.ok(containers.length>0,'No Activity Bar container is declared.');
+ for(const container of containers){
+  assert.equal(typeof container.id,'string');
+  assert.match(container.id,/^[A-Za-z0-9_-]+$/,'Unsupported Activity Bar container ID: '+container.id);
+  assert.ok(manifest.contributes.views?.[container.id],'No views registered for container '+container.id);
+ }
+});
+test('Desktop response timeout defaults to 15 minutes and stays within the supported range',()=>{
+ const timeout=manifest.contributes.configuration.properties['lv24.desktop.timeoutSeconds'];
+ assert.equal(timeout.default,900);
+ assert.equal(timeout.minimum,30);
+ assert.equal(timeout.maximum,1800);
+});
 test('manifest localization covers every referenced key in English, Russian and Chinese',()=>{
  const refs=new Set();
  function walk(v){if(typeof v==='string'){const match=v.match(/^%([^%]+)%$/);if(match)refs.add(match[1]);}else if(v&&typeof v==='object')Object.values(v).forEach(walk);}

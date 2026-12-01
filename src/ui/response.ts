@@ -7,12 +7,22 @@ export function inspectResponse(): ResponseSnapshot {
   const stop = buttons.some(b => /^(Stop|Stop generating|Stop response|Остановить|Остановить генерацию|Остановить ответ)$/i.test(label(b)));
   const turns = Array.from(document.querySelectorAll('[data-turn-key]')).filter(visible);
   const lastTurn = turns.at(-1);
+  const assistantUnits = Array.from(document.querySelectorAll('[data-content-search-unit-key]')).filter(el =>
+    visible(el) && (el.getAttribute('data-content-search-unit-key') || '').endsWith(':assistant'));
+  // Current ChatGPT Desktop streams through data-dil-response before data-response-body is committed.
+  const dilBodies = Array.from(document.querySelectorAll('[data-dil-response]')).filter(visible);
+  const legacyBodies = Array.from(document.querySelectorAll('[data-response-body]')).filter(visible);
+  const preferredBodies = dilBodies.length ? dilBodies : legacyBodies;
+  const outerBodies = preferredBodies.filter(b => !preferredBodies.some(other => other !== b && other.contains(b)));
   // Count response-bearing turns, not individual blocks (tool messages can split a response).
-  const rawBodies = Array.from(document.querySelectorAll('[data-response-body]')).filter(visible);
-  const outerBodies=rawBodies.filter(b=>!rawBodies.some(other=>other!==b&&other.contains(b)));
-  const groups=turns.length?turns.map(t=>outerBodies.filter(b=>t.contains(b))).filter(g=>g.length):outerBodies.map(b=>[b]);
-  const bodies=lastTurn?outerBodies.filter(b=>lastTurn.contains(b)):outerBodies.slice(-1);
-  const body=bodies.at(-1);
+  const groups = turns.length
+    ? turns.map(t => outerBodies.filter(b => t.contains(b))).filter(g => g.length)
+    : assistantUnits.length
+      ? assistantUnits.map(unit => outerBodies.filter(b => unit.contains(b))).filter(g => g.length)
+      : outerBodies.map(b => [b]);
+  const activeTurn = lastTurn ?? assistantUnits.at(-1);
+  const bodies = activeTurn ? outerBodies.filter(b => activeTurn.contains(b)) : outerBodies.slice(-1);
+  const body = bodies.at(-1);
   const composer = Array.from(document.querySelectorAll('.ProseMirror[contenteditable="true"]')).filter(visible);
   const send = buttons.some(b => /^(Send|Send message|Отправить|Отправить сообщение|Start voice conversation|Начать голосовой разговор|Start voice mode)$/i.test(label(b)));
   const render = (node: Node, depth = 0): string => {
@@ -68,18 +78,35 @@ export function inspectResponse(): ResponseSnapshot {
     if (tag === 'p') return '\n\n'+value.trim()+'\n\n';
     return value;
   };
-  // Do not use global "response ready" text; only current visible response and controls.
+  // Read the live DIL tree while it streams; the final response-body wrapper may appear later.
   const text = bodies.map(b=>render(b).trim()).filter(Boolean).join('\n\n');
-  const completedAction = buttons.some(b => /^(Copy|Copy response|Копировать|Копировать ответ)$/i.test(label(b)) &&
-    !!body && !!b.closest('[data-message-author-role="assistant"], [data-message-id], [data-response-body]') &&
-    b.closest('[data-message-author-role="assistant"], [data-message-id], [data-response-body]')?.contains(body));
-  const turnKeys = turns.map(t=>t.getAttribute('data-turn-key') || '');
-  const turnState=lastTurn?.matches('[data-talvt-turn-state]')?lastTurn:lastTurn?.querySelector('[data-talvt-turn-state]');
-  const status=turnState?.getAttribute('data-talvt-turn-state');
-  const complete=status==='complete' && !!body && !!lastTurn?.contains(body);
-  const pending=status==='in_progress';
-  return { count:groups.length, text, streaming:stop||pending, composerReady:composer.length===1 && send, completedAction:completedAction || complete, turnComplete:complete,
-    identity: location.href, turnKeys, userCount:turns.length || document.querySelectorAll('[data-message-author-role="user"]').length };
+  const completedAction = buttons.some(b => {
+    if (!/^(Copy|Copy response|Копировать|Копировать ответ)$/i.test(label(b)) || !body) return false;
+    const buttonTurn = b.closest('[data-turn-key]');
+    if (buttonTurn && activeTurn) return buttonTurn === activeTurn;
+    const unit = b.closest('[data-content-search-unit-key]');
+    if (unit) return (unit.getAttribute('data-content-search-unit-key') || '').endsWith(':assistant') && unit.contains(body);
+    const legacy = b.closest('[data-message-author-role="assistant"], [data-message-id], [data-response-body]');
+    return !!legacy && legacy.contains(body);
+  });
+  const turnKeys = turns.length
+    ? turns.map(t=>t.getAttribute('data-turn-key') || '')
+    : assistantUnits.length
+      ? assistantUnits.map(unit=>unit.getAttribute('data-content-search-unit-key') || '')
+      : outerBodies.map(b=>b.getAttribute('data-response-body') || b.getAttribute('data-dil-message-id') || '');
+  const userUnits = Array.from(document.querySelectorAll('[data-content-search-unit-key]')).filter(el =>
+    visible(el) && (el.getAttribute('data-content-search-unit-key') || '').endsWith(':user'));
+  const turnState = activeTurn?.matches('[data-talvt-turn-state]') ? activeTurn : activeTurn?.querySelector('[data-talvt-turn-state]');
+  const status = turnState?.getAttribute('data-talvt-turn-state');
+  const complete = status === 'complete' && !!body && !!activeTurn?.contains(body);
+  const pending = status === 'in_progress';
+  const streaming = stop || pending || bodies.some(b=>b.hasAttribute('data-d-streaming-reveal'));
+  return {
+    count:groups.length, text, streaming, composerReady:composer.length===1 && send,
+    completedAction:completedAction || complete, turnComplete:complete,
+    identity:location.href, turnKeys,
+    userCount:turns.length || userUnits.length || document.querySelectorAll('[data-message-author-role="user"]').length
+  };
 }
 export interface ResponseSnapshot {
   count: number;

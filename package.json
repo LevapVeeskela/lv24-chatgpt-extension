@@ -2,7 +2,7 @@
   "name": "lv24-codex-chatgpt",
   "displayName": "%extension.name%",
   "description": "%extension.description%",
-  "version": "0.9.7",
+  "version": "0.9.9",
   "publisher": "lv24",
   "private": true,
   "license": "Apache-2.0",
@@ -46,6 +46,12 @@
         "command": "lv24-codex-chatgpt.refreshModels",
         "title": "%command.lv24-codex-chatgpt.refreshModels%",
         "category": "LV24"
+      },
+      {
+        "command": "lv24.startup.connectAll",
+        "title": "%command.lv24.startup.connectAll%",
+        "category": "LV24",
+        "icon": "$(plug)"
       },
       {
         "command": "lv24-chatgpt-ui.restartApp",
@@ -128,6 +134,30 @@
     "configuration": {
       "title": "%configuration.title%",
       "properties": {
+        "lv24.startup.autoConnect": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "%setting.lv24.startup.autoConnect%"
+        },
+        "lv24.startup.autoStartChatGpt": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "%setting.lv24.startup.autoStartChatGpt%"
+        },
+        "lv24.startup.autoStartRemoteCommander": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "%setting.lv24.startup.autoStartRemoteCommander%"
+        },
+        "lv24.startup.probeMcp": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "%setting.lv24.startup.probeMcp%"
+        },
         "lv24.codex.transport": {
           "type": "string",
           "enum": [
@@ -171,7 +201,7 @@
           "type": "number",
           "minimum": 30,
           "maximum": 1800,
-          "default": 300,
+          "default": 900,
           "scope": "application",
           "description": "%setting.lv24.desktop.timeoutSeconds%"
         },
@@ -330,14 +360,14 @@
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "lv24.control",
+          "id": "lv24-control",
           "title": "LV24 Agents",
           "icon": "resources/activity.svg"
         }
       ]
     },
     "views": {
-      "lv24.control": [
+      "lv24-control": [
         {
           "id": "lv24.management",
           "name": "%view.management%"

@@ -3,8 +3,11 @@ import { CodexChatProvider } from './codex/provider';
 import { ChatGptUiProvider } from './ui/provider';
 import { DesktopCatalogStore } from './core/desktop-catalog';
 import { OrchestratorProvider } from './core/orchestrator-provider';
-import { restartChatGptApp, isBridgeReady } from './ui/app';
-import { log } from './log';
+import { restartChatGptApp, isBridgeReady, isChatGptRunning } from './ui/app';
+import { ensureRemoteCommander } from './core/startup-connections';
+import { probeConnections } from './core/connection-probe';
+import { diagnostics } from './core/diagnostics-state';
+import { errorMessage, log } from './log';
 import { AgentGateway } from './core/gateway';
 import { TaskJournal } from './core/task-journal';
 import { registerManagement } from './core/management-view';
@@ -14,6 +17,145 @@ const CODEX_VENDOR = 'lv24-codex-chatgpt';
 const UI_VENDOR = 'lv24-chatgpt-ui';
 const WORK_VENDOR = 'lv24-chatgpt-work';
 const ORCHESTRATOR_VENDOR = 'lv24-orchestrator';
+
+let startupConnectionRun: Promise<void> | undefined;
+
+async function bootstrapConnections(
+  context: vscode.ExtensionContext,
+  catalog: DesktopCatalogStore,
+  codexProvider: CodexChatProvider,
+  uiProvider: ChatGptUiProvider,
+  workProvider: ChatGptUiProvider,
+  force = false
+): Promise<void> {
+  const startup = vscode.workspace.getConfiguration('lv24.startup');
+  if (!force && !startup.get<boolean>('autoConnect', true)) {
+    log('Startup connection bootstrap disabled by lv24.startup.autoConnect.');
+    return;
+  }
+
+  const warnings: string[] = [];
+  if (process.platform === 'win32') {
+    if (startup.get<boolean>('autoStartRemoteCommander', true)) {
+      try {
+        const result = await ensureRemoteCommander(
+          context.asAbsolutePath('resources/DesktopCommander-Remote.cmd'),
+          context.globalStorageUri.fsPath
+        );
+        if (result.status === 'running') {
+          log('Remote Desktop Commander already running; matching remote processes=' + result.processCount + '.');
+          if (result.processCount > 1) log('Multiple Remote Desktop Commander processes detected; leaving them untouched.');
+        } else if (result.status === 'started') {
+          log('Remote Desktop Commander launcher started; matching remote processes=' + result.processCount + '.');
+        } else if (result.status === 'starting') {
+          log('Remote Desktop Commander launcher is already starting or another VS Code window owns startup.');
+        } else if (result.status === 'node-missing') {
+          warnings.push('Remote Desktop Commander needs Node.js 22.12 or newer. Install Node.js, then run LV24: Connect All Services.');
+        } else if (result.status === 'node-too-old') {
+          warnings.push('Remote Desktop Commander needs Node.js 22.12 or newer; detected ' + (result.detail ?? 'an older version') + '.');
+        } else if (result.status === 'npx-missing') {
+          warnings.push('Remote Desktop Commander could not find npx.cmd. Repair the Node.js installation and run Connect All Services.');
+        } else if (result.status === 'launcher-missing') {
+          warnings.push('The bundled DesktopCommander-Remote.cmd launcher is missing from the installed extension.');
+        } else if (result.status === 'failed') {
+          warnings.push('Remote Desktop Commander could not start: ' + (result.detail ?? 'unknown error'));
+        }
+      } catch (error) {
+        warnings.push('Remote Desktop Commander: ' + errorMessage(error));
+      }
+    }
+
+    if (startup.get<boolean>('autoStartChatGpt', true)) {
+      try {
+        if (await isBridgeReady()) {
+          log('ChatGPT Desktop UI bridge already available on 127.0.0.1:9222.');
+        } else if (isChatGptRunning()) {
+          const choice = await vscode.window.showWarningMessage(
+            'ChatGPT Desktop is already open without the LV24 UI bridge. Restarting will close the app and may discard an unsent draft or active response. Save or finish any work first.',
+            'Restart ChatGPT'
+          );
+          if (choice === 'Restart ChatGPT') {
+            await restartChatGptApp();
+            log('ChatGPT Desktop restarted with the LV24 UI bridge.');
+          } else {
+            warnings.push('ChatGPT Desktop is open without the UI bridge; restart skipped to protect the current session.');
+          }
+        } else {
+          await restartChatGptApp();
+          log('ChatGPT Desktop started with the LV24 UI bridge.');
+        }
+
+        if (await isBridgeReady()) {
+          await catalog.refresh(true);
+          uiProvider.refresh();
+          workProvider.refresh();
+          log(catalog.activeMode()
+            ? 'Desktop model catalog verified for ' + catalog.activeMode() + '.'
+            : 'Desktop bridge is ready; model catalog awaits an idle supported model picker.');
+        } else if (!warnings.some(message => message.startsWith('ChatGPT Desktop is open'))) {
+          warnings.push('ChatGPT Desktop did not expose 127.0.0.1:9222.');
+        }
+      } catch (error) {
+        warnings.push('ChatGPT Desktop: ' + errorMessage(error));
+      }
+    }
+  } else {
+    log('Automatic ChatGPT Desktop and Remote Desktop Commander startup is Windows-only.');
+  }
+
+  try {
+    await codexProvider.warmup();
+    log('Codex model catalog warmup completed.');
+  } catch (error) {
+    warnings.push('Codex model catalog: ' + errorMessage(error));
+  }
+
+  if (startup.get<boolean>('probeMcp', true)) {
+    const folders = vscode.workspace.workspaceFolders ?? [];
+    if (vscode.workspace.isTrusted && folders.length === 1 && folders[0].uri.scheme === 'file') {
+      try {
+        const repository = vscode.workspace.getConfiguration('lv24.repository');
+        const orchestration = vscode.workspace.getConfiguration('lv24.orchestration');
+        const result = await probeConnections(
+          folders[0].uri.fsPath,
+          orchestration.get<string>('workerModel', 'gpt-6.2-sol'),
+          repository.get<string>('githubRepository', ''),
+          repository.get<string>('desktopDeviceId', ''),
+          AbortSignal.timeout(45_000)
+        );
+        diagnostics.connections(result);
+        log('Startup MCP probe: Codex=' + result.codex + ', Desktop=' + result.desktop +
+          ', repository=' + result.repository + ', Desktop MCP=' + result.desktopMcp +
+          ', GitHub MCP=' + result.githubMcp + '. ' + result.detail);
+        if (result.codex === 'unavailable') {
+          warnings.push('Codex App Server/MCP startup probe failed. Check Output → ChatGPT (Codex).');
+        }
+      } catch (error) {
+        warnings.push('MCP startup probe: ' + errorMessage(error));
+      }
+    } else {
+      log('MCP startup probe skipped; it requires one trusted local workspace folder.');
+    }
+  }
+
+  if (warnings.length) {
+    void vscode.window.showWarningMessage('LV24 startup: ' + warnings.join(' '));
+  }
+}
+
+function connectAllServices(
+  context: vscode.ExtensionContext,
+  catalog: DesktopCatalogStore,
+  codexProvider: CodexChatProvider,
+  uiProvider: ChatGptUiProvider,
+  workProvider: ChatGptUiProvider,
+  force = false
+): Promise<void> {
+  if (startupConnectionRun) return startupConnectionRun;
+  startupConnectionRun = bootstrapConnections(context, catalog, codexProvider, uiProvider, workProvider, force)
+    .finally(() => { startupConnectionRun = undefined; });
+  return startupConnectionRun;
+}
 
 export function activate(context: vscode.ExtensionContext): void {
   const journal = new TaskJournal(context.workspaceState);
@@ -55,6 +197,12 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   context.subscriptions.push(
+    vscode.commands.registerCommand('lv24.startup.connectAll', async () => {
+      await connectAllServices(context, catalog, codexProvider, uiProvider, workProvider, true);
+    })
+  );
+
+  context.subscriptions.push(
     vscode.commands.registerCommand('lv24-chatgpt-ui.restartApp', async () => {
       const answer = await vscode.window.showWarningMessage(
         'This closes and restarts the ChatGPT desktop app with the local UI bridge enabled. Continue?',
@@ -81,4 +229,6 @@ export function activate(context: vscode.ExtensionContext): void {
   }));
 
   log('ChatGPT, ChatGPT Work, Codex and LV24 Orchestrator providers registered.');
+  void connectAllServices(context, catalog, codexProvider, uiProvider, workProvider)
+    .catch(error => log('Startup connection bootstrap failed: ' + errorMessage(error)));
 }

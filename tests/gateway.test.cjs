@@ -92,12 +92,12 @@ test('gateway journals before execution and marks uncertain failures without sav
 });
 
 
-test('desktop busy and uncertain delivery return explicit notices instead of retriable model failures',async()=>{
+test('desktop busy, unavailable bridge and uncertain delivery return explicit notices instead of retriable model failures',async()=>{
  const {DesktopRequestStateError}=require('../out/ui/request-state');
  const {diagnostics}=require('../out/core/diagnostics-state');
  const g=new AgentGateway();
  try{
-  for(const kind of ['busy','submission-uncertain']){
+  for(const kind of ['busy','submission-uncertain','bridge-unavailable']){
    let calls=0,id;const out=[];
    await g.respond(messages('a'),token(),progress(out),()=>route(async req=>{
     calls++;id=req.diagnosticId;
@@ -106,7 +106,7 @@ test('desktop busy and uncertain delivery return explicit notices instead of ret
    }));
    assert.equal(calls,1);
    assert.match(out.at(-1),/request not completed/);
-   assert.match(out.at(-1),kind==='busy'?/did not submit/:/may still be running/);
+   assert.match(out.at(-1),kind==='busy'?/did not submit/:kind==='bridge-unavailable'?/127\.0\.0\.1:9222|Restart ChatGPT app with UI bridge/:/may still be running/);
    assert.equal(diagnostics.snapshot().runs.find(r=>r.id===id).status,'failed');
   }
   await assert.rejects(g.respond(messages('a'),token(),progress(),()=>route(async()=>{throw new DesktopRequestStateError('busy')},'codex')),/active response/);

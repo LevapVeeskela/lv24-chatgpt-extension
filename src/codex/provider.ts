@@ -29,7 +29,7 @@ function toModelInfo(model: CodexCatalogModel): vscode.LanguageModelChatInformat
     capabilities: {
       // The Codex agent executes its own tools (including Desktop Commander),
       // so Copilot must not pass its tool catalog into this provider.
-      toolCalling: false,
+      toolCalling: 0,
       imageInput: false
     }
   };
@@ -145,6 +145,15 @@ export class CodexChatProvider implements vscode.LanguageModelChatProvider, vsco
     _token: vscode.CancellationToken
   ): Promise<number> {
     return this.gateway.tokenCount(text);
+  }
+
+  async warmup(): Promise<void> {
+    const source = new vscode.CancellationTokenSource();
+    try {
+      await this.provideLanguageModelChatInformation({ silent: true }, source.token);
+    } finally {
+      source.dispose();
+    }
   }
 
   refresh(): void {

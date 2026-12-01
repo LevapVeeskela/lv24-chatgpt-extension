@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.9.9 — Desktop streaming delivery and provider capability hardening
+
+- EN: Capture the live `data-dil-response` renderer while ChatGPT Desktop is generating, group response content by verified turn, and recognize the completed turn state. Keep compatibility with the legacy `data-response-body` renderer.
+- RU: Исправлена доставка ответа из нового потокового DIL-интерфейса ChatGPT Desktop: VS Code получает текст по мере генерации, ответ привязывается к проверенному ходу, а завершение определяется по состоянию хода. Сохранена поддержка старого DOM.
+- 中文：修复 ChatGPT Desktop 新版 DIL 流式渲染的响应交付：生成期间持续读取文本，按已验证轮次关联响应，并识别轮次完成状态；保留旧版 DOM 兼容性。
+- Declare an explicit zero-tool limit for ChatGPT, Work, Codex and Orchestrator providers; native agents continue to use their own tool runtimes.
+- Increase the default Desktop completion timeout from 5 to 15 minutes (configurable range remains 30–1800 seconds); requests are never automatically replayed.
+- Add DOM-level regression tests for live streaming, completion, legacy renderer compatibility and provider tool limits.
+
+## 0.9.8 — automatic startup bootstrap (pre-release)
+
+- EN: VS Code startup now checks ChatGPT Desktop CDP, starts Desktop only when closed (asks before restarting an already-open app), starts the official Remote Desktop Commander launcher only when no remote process is detected, warms the Codex catalog and runs a bounded read-only MCP probe in one trusted local workspace.
+- RU: При запуске VS Code проверяется CDP ChatGPT Desktop; закрытое приложение запускается автоматически, уже открытое без bridge — только после подтверждения. Remote Desktop Commander запускается только при отсутствии удалённого процесса; прогревается каталог Codex и выполняется ограниченная read-only проверка MCP.
+- 中文：VS Code 启动时检查 ChatGPT Desktop CDP；仅在应用关闭时自动启动，已打开但无桥接时需先确认重启。仅在未检测到远程进程时启动 Remote Desktop Commander，并预热 Codex 目录、执行有时限的只读 MCP 检查。
+- Added **LV24: Connect All Services** for manual recovery and idempotent Remote Commander startup guarded by a cross-window lock.
+- An unreachable local CDP endpoint now produces an actionable non-retriable bridge notice instead of a generic fetch failure that can trigger repeated Copilot model retries.
+- Remote Commander process presence does not prove cloud registration; the launcher log is stored in extension global storage. No remote processes are terminated automatically.
+- EN: Corrected the Activity Bar view-container identifier to satisfy VS Code manifest validation; the management view remains registered under its existing view ID.
+- RU: Исправлен идентификатор контейнера Activity Bar: VS Code теперь может зарегистрировать панель LV24 Agents в боковой панели.
+- 中文：修正 Activity Bar 视图容器标识符，使 VS Code 能正确注册 LV24 Agents 侧边栏。
+
 ## 0.9.7 — busy Desktop retry hotfix
 
 - Explicit blocked/uncertain outcomes instead of retryable generic model exceptions for Desktop active-response and post-submission errors.

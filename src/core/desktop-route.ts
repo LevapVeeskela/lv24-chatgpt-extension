@@ -26,7 +26,7 @@ export function desktopRoute(model: string, label: string, expectedMode?:Desktop
       const selectedLevel=selection.reasoning??'inherit';
       const effective=selectedLevel==='inherit'?(level==='inherit'?legacyLevel:level):selectedLevel;
       const reasoningLevel: ReasoningLevel = effective === 'current' ? 'current' : ['0','1','2','3'].includes(effective) ? Number(effective) as 0|1|2|3 : 2;
-      const seconds = config.get<number>('timeoutSeconds',300);
+      const seconds = config.get<number>('timeoutSeconds',900);
       const overrides = config.get<Record<string,unknown>>('contextBudgets',{}) ?? {};
       const threshold = config.get<number>('rotationThreshold',0.75);
       const reuse = config.get<boolean>('reuseVerifiedChat',true);
