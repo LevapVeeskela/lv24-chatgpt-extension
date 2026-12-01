@@ -7,7 +7,7 @@ export { estimateTokens } from './token-budget';
 
 export interface ContextBudget { limit: number; reserve: number; threshold: number }
 export interface DesktopIdentity { turnKeys: readonly string[]; text: string; identity: string }
-export interface ContextPlan { prompt: string; reuse: boolean; inputTokens: number; omitted: number; reason: string }
+export interface ContextPlan { prompt: string; reuse: boolean; inputTokens: number; estimatedUsed?: number; omitted: number; reason: string }
 interface Session { scope: string; prefix: string; identity: string; used: number }
 export function budgetFor(model: string, mode: string, overrides: Record<string,unknown> = {}, threshold = 0.75): ContextBudget {
   const family = model.includes('5.6') ? 24_000 : model.includes('6.2') ? 48_000 : 32_000;
@@ -41,9 +41,9 @@ export class DesktopContextManager {
     const prior=this.session;
     const matching=allowReuse && prior && fp && prior.scope===scope && prior.identity===fp &&
       prior.prefix===hash(transcript.slice(0,-1));
-    if(matching && prior.used+inputTokens<=ceiling)return {prompt:delta,reuse:true,inputTokens,omitted:0,reason:'verified-prefix'};
+    if(matching && prior.used+inputTokens<=ceiling)return {prompt:delta,reuse:true,inputTokens,estimatedUsed:prior.used+inputTokens,omitted:0,reason:'verified-prefix'};
     const packed=compactContext(transcript,ceiling,policy);
-    return {prompt:packed.prompt,reuse:false,inputTokens:estimateTokens(packed.prompt),omitted:packed.omitted,
+    return {prompt:packed.prompt,reuse:false,inputTokens:estimateTokens(packed.prompt),estimatedUsed:estimateTokens(packed.prompt),omitted:packed.omitted,
       reason:matching?'context-budget':'new-or-unverified-session'};
   }
   commit(scope:string,messages:readonly TranscriptMessage[],state:DesktopIdentity,plan:ContextPlan,answer:string):void{

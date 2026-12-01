@@ -2,7 +2,7 @@
   "name": "lv24-codex-chatgpt",
   "displayName": "ChatGPT (Codex) for Copilot",
   "description": "ChatGPT/Codex providers for VS Code Chat: native Codex mode and a ChatGPT desktop app UI bridge.",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "publisher": "lv24",
   "private": true,
   "license": "UNLICENSED",
@@ -67,6 +67,48 @@
       {
         "command": "lv24.memory.history",
         "title": "Review Task Journal",
+        "category": "LV24"
+      },
+      {
+        "command": "lv24.management.refresh",
+        "title": "Refresh Agent Management",
+        "category": "LV24",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "lv24.management.probe",
+        "title": "Check Connections",
+        "category": "LV24",
+        "icon": "$(plug)"
+      },
+      {
+        "command": "lv24.management.transport",
+        "title": "Select Codex Transport",
+        "category": "LV24"
+      },
+      {
+        "command": "lv24.management.models",
+        "title": "Configure Agent Models",
+        "category": "LV24"
+      },
+      {
+        "command": "lv24.management.concurrency",
+        "title": "Configure Worker Concurrency",
+        "category": "LV24"
+      },
+      {
+        "command": "lv24.management.reasoning",
+        "title": "Configure Desktop Reasoning",
+        "category": "LV24"
+      },
+      {
+        "command": "lv24.management.rotation",
+        "title": "Configure Context Rotation",
+        "category": "LV24"
+      },
+      {
+        "command": "lv24.management.settings",
+        "title": "Open Extension Settings",
         "category": "LV24"
       }
     ],
@@ -214,6 +256,37 @@
           "description": "Maximum concurrent analytical workers; writer is always single and separately approved."
         }
       }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "lv24.control",
+          "title": "LV24 Agents",
+          "icon": "resources/activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "lv24.control": [
+        {
+          "id": "lv24.management",
+          "name": "Agent Management"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "lv24.management.refresh",
+          "when": "view == lv24.management",
+          "group": "navigation"
+        },
+        {
+          "command": "lv24.management.probe",
+          "when": "view == lv24.management",
+          "group": "navigation@2"
+        }
+      ]
     }
   },
   "scripts": {

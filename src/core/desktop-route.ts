@@ -2,6 +2,8 @@ import * as vscode from 'vscode';
 import { runChatGptUiPrompt, type ReasoningLevel } from '../ui/app';
 import { DesktopContextManager, budgetFor, type ContextPlan } from './desktop-context';
 import { repositoryPolicy } from './repository-routing';
+import { diagnostics,type ContextMetrics } from './diagnostics-state';
+import { estimateTokens } from './token-budget';
 import { log } from '../log';
 import type { AgentRoute } from './gateway';
 
@@ -26,18 +28,23 @@ export function desktopRoute(model: string, label: string): AgentRoute {
       let plan: ContextPlan | undefined;
       let scope = '';
       let committed = false;
+      let metrics:ContextMetrics|undefined;
       try {
         await runChatGptUiPrompt(request.prompt, label, request.signal, true, {
           reasoningLevel, timeoutMs: Math.min(1800,Math.max(30,seconds))*1000,
           stream: config.get<boolean>('stream',true), onText: request.emit,
           plan(mode,state) {
             scope = JSON.stringify([workspace,model,mode,reasoningLevel,policy]);
-            plan = contexts.plan(scope,request.transcript,state,budgetFor(model.replace(/^(ui-|chatgpt-web-)/,''),mode,overrides,threshold),policy,reuse);
+            const budget=budgetFor(model.replace(/^(ui-|chatgpt-web-)/,''),mode,overrides,threshold);
+            plan = contexts.plan(scope,request.transcript,state,budget,policy,reuse);
+            metrics={mode,model,used:plan.estimatedUsed??plan.inputTokens,...budget,omitted:plan.omitted,reuse:plan.reuse,reason:plan.reason};
+            if(request.diagnosticId)diagnostics.context(request.diagnosticId,metrics);
             log('Desktop context: '+plan.reason+', estimated input tokens='+plan.inputTokens+', omitted entries='+plan.omitted);
             return plan;
           },
           onComplete(_mode,state,answer) {
             if (plan) { contexts.commit(scope,request.transcript,state,plan,answer); committed=true; }
+            if(metrics&&request.diagnosticId)diagnostics.context(request.diagnosticId,{...metrics,used:metrics.used+estimateTokens(answer)});
           }
         });
       } finally { if (!committed) contexts.invalidate(); }

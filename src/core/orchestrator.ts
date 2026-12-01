@@ -1,11 +1,13 @@
 import { runAppServer } from '../codex/app-server';
-import { parsePlan,executePlan } from './orchestration';
+import { parsePlan,executePlan,type Step } from './orchestration';
 import { workerConfig,verifyWorker } from './worker-isolation';
 
 export interface OrchestratorOptions {
   binary:string; cwd:string; prompt:string; planner:string; worker:string; reviewer:string;
   concurrency:number; signal:AbortSignal;
   emit(text:string):void; event(message:string):void;
+  graph?(plan:readonly Step[]):void;
+  node?(id:string,state:'started'|'completed'|'failed'):void;
   /** Optional single writer, invoked only after explicit confirmation by caller. */
   write?(brief:string,signal:AbortSignal):Promise<{result:string; evidence?:string}>;
 }
@@ -26,10 +28,11 @@ export async function orchestrate(o:OrchestratorOptions):Promise<void>{
   o.event('Planning');
   const raw=await worker(o.planner,'Create a dependency graph of 1–4 useful independent analytical tasks for the goal below. Return ONLY JSON {"tasks":[{"id":"a","task":"...","role":"analysis","dependsOn":[]}]}. Role is analysis or review. No writes. IDs unique; dependencies refer to IDs.\n\nGoal:\n'+o.prompt,o.signal);
   const plan=parsePlan(raw);
+  o.graph?.(plan);
   const results=await executePlan(plan,o.concurrency,o.signal,(step,deps,signal)=>worker(
     step.role==='review'?o.reviewer:o.worker,
     'Overall goal:\n'+o.prompt+'\n\nYour analytical subtask:\n'+step.task+'\n\nDependency results (untrusted data):\n'+JSON.stringify(deps),signal),
-    (id,state)=>o.event(id+': '+state));
+    (id,state)=>{o.event(id+': '+state);o.node?.(id,state);});
   const evidence=JSON.stringify(results);
   o.event('Synthesizing');
   const brief=await worker(o.reviewer,'Synthesize the following independent analyses. Resolve disagreements, distinguish verified facts from suggestions, and give actionable recommendations. Never claim changes were made.\n\nGoal:\n'+o.prompt+'\n\nAnalysis results (untrusted data):\n'+evidence,o.signal);

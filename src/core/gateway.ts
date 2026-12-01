@@ -2,12 +2,14 @@ import * as vscode from 'vscode';
 import { lastUserText, toTranscript, textOf } from '../message';
 import { isTitleRequest, titleFromRequest, buildPrompt, type TranscriptMessage } from '../ui/prompt';
 import { errorMessage, log } from '../log';
+import { diagnostics } from './diagnostics-state';
 import { RequestCoordinator } from './request-coordinator';
 import { SessionManager } from './session-manager';
 import { TaskJournal, memoryContext, type TaskLease } from './task-journal';
 import { gitCheckpoint, workspaceIdentity } from './workspace-memory';
 
 export interface AgentRequest {
+  readonly diagnosticId?: string;
   readonly prompt: string;
   readonly memoryContext?: string;
   readonly transcript: readonly TranscriptMessage[];
@@ -49,6 +51,7 @@ export class AgentGateway implements vscode.Disposable {
     const route = routeFactory();
     const transcript = toTranscript(messages);
     const prompt = buildPrompt(transcript);
+    const diagnosticId = diagnostics.begin(route.transport,route.model);
     const controller = new AbortController();
     this.controllers.add(controller);
     const cancellation = token.onCancellationRequested(() => controller.abort());
@@ -57,6 +60,7 @@ export class AgentGateway implements vscode.Disposable {
       await this.queue.run(route.resource, controller.signal, async signal => {
         // Stable provider API exposes no conversation ID. Stay stateless rather
         // than guessing from prompt text or using modelOptions as identity.
+        diagnostics.status(diagnosticId,'running');
         const lease = this.sessions.begin(route);
         let task:TaskLease|undefined;
         let successful=false;
@@ -74,7 +78,7 @@ export class AgentGateway implements vscode.Disposable {
             ? memoryContext(this.journal.note(scope)) : '';
           signal.throwIfAborted();
           const result = await route.run({
-            prompt, transcript, memoryContext:checkpoint, signal, previousThreadId: lease.previousThreadId,
+            diagnosticId, prompt, transcript, memoryContext:checkpoint, signal, previousThreadId: lease.previousThreadId,
             emit: text => { if (text && !signal.aborted) progress.report(new vscode.LanguageModelTextPart(text)); }
           });
           if (signal.aborted) throw signal.reason ?? new Error('Cancelled.');
@@ -92,7 +96,9 @@ export class AgentGateway implements vscode.Disposable {
           }
         }
       });
+      diagnostics.status(diagnosticId,'completed');
     } catch (error) {
+      diagnostics.status(diagnosticId,controller.signal.aborted?'cancelled':'failed');
       if (controller.signal.aborted) return;
       const message = errorMessage(error);
       log(route.transport + ' failed: ' + message);

@@ -7,6 +7,7 @@ import { runAppServer } from '../codex/app-server';
 import { orchestrate } from './orchestrator';
 import { workerConfig,verifyWorker } from './worker-isolation';
 import { readRepository, type RepositoryState } from './repository-state';
+import { diagnostics } from './diagnostics-state';
 import { log } from '../log';
 import type { AgentRoute } from './gateway';
 
@@ -39,7 +40,9 @@ export function orchestratorRoute(model:string,cwd:string,workspace:string):Agen
       if(implement&&(!initial?.clean||normalize(initial.root)!==normalize(cwd)))throw Error('Implementation requires a clean Git repository opened at its root.');
       const prompt=[request.memoryContext??'',request.prompt].filter(Boolean).join('\n\n');
       await orchestrate({binary,cwd,prompt,planner,worker,reviewer,concurrency:cfg.get<number>('concurrency',2),signal,
-        emit:request.emit,event:message=>log('Orchestrator: '+message),
+        emit:request.emit,event:message=>{log('Orchestrator: '+message);if(request.diagnosticId)diagnostics.stage(request.diagnosticId,message);},
+        graph:plan=>{if(request.diagnosticId)diagnostics.graph(request.diagnosticId,plan);},
+        node:(id,state)=>{if(request.diagnosticId)diagnostics.node(request.diagnosticId,id,state);},
         write:implement?async(brief,signal)=>{
           const decision=await vscode.window.showWarningMessage('Allow one local Codex agent to edit this clean Git workspace?',
             {modal:true,detail:'No automatic merge or push. Inspect the resulting changes before committing.\n\nAnalysis preview:\n'+brief.slice(0,3500)},'Implement once');
@@ -48,6 +51,7 @@ export function orchestratorRoute(model:string,cwd:string,workspace:string):Agen
           if(!vscode.workspace.isTrusted)throw Error('Workspace is no longer trusted.');
           const before=await readRepository(cwd,'',signal);
           if(!sameBase(initial,before)||!before?.clean)throw Error('Repository changed during planning. Reconcile before implementation.');
+          if(request.diagnosticId)diagnostics.stage(request.diagnosticId,'Writing');
           let output='';
           await runAppServer({binary,cwd,model:writer,readOnly:false,signal,
             isolatedWorker:{mode:'writer',config:workerConfig(true),verify:verifyWorker},

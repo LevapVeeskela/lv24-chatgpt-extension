@@ -309,3 +309,16 @@ Opt-in diagnostics (generation tests consume Codex allowance):
     node scripts/smoke-isolated-writer.cjs "C:\path\to\codex.exe"
 
 Live analysis smoke on Windows with gpt-6.2-sol verified two parallel workers and synthesis. The writer smoke targets a disposable temporary directory and verifies a marker file. Full VS Code UI confirmation and automatic integration of separate worktrees are not covered; multi-writer execution is not implemented.
+
+
+## Management UI (0.9.0)
+
+Open **LV24 Agents** in the VS Code Activity Bar. The native tree view contains Connections, Settings, Requests and Recovery. Connection checks are explicit, cancellable and do not generate a model response. They check the local Desktop CDP endpoint, App Server handshake and read-only repository routing via the same MCP protocol used by the provider. The timestamp indicates the last completed check; discovery is not proof of continuous availability or write permission. Unknown/failed checks do not imply an integration is uninstalled.
+
+The settings rows open native pickers for transport, model roles, parallelism, reasoning and rotation threshold. All settings remain available in the extension settings page. Request diagnostics show queue and execution state, elapsed time, orchestration stages and dependency IDs, and estimated Desktop context use, budget, response reserve and omitted history count. These estimates do not measure server-side token usage. The graph is a hierarchical dependency list, not a graph editor. Up to 30 terminal runs plus active runs are retained in memory for this extension host only. No raw prompts, responses, diff contents, tool payloads or credentials are collected by this view. The separate persistent workspace journal remains available under Recovery. No automatic generation, retries, commits, merges or installation is triggered by opening the view.
+
+The read-only live connection smoke can be run from the repository root:
+
+    node scripts/smoke-management.cjs
+
+On the tested Windows host the probe confirmed the Desktop CDP endpoint, Codex handshake, both MCP integrations in the catalog and the local repository branch/HEAD through Remote Desktop Commander. The management view and settings actions are covered by mocked VS Code API tests; visual verification in a running extension host is not yet performed.
