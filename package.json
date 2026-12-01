@@ -1,8 +1,8 @@
 {
   "name": "lv24-codex-chatgpt",
-  "displayName": "ChatGPT (Codex) for Copilot",
-  "description": "ChatGPT/Codex providers for VS Code Chat: native Codex mode and a ChatGPT desktop app UI bridge.",
-  "version": "0.9.0",
+  "displayName": "%extension.name%",
+  "description": "%extension.description%",
+  "version": "0.9.1",
   "publisher": "lv24",
   "private": true,
   "license": "UNLICENSED",
@@ -31,89 +31,89 @@
     "commands": [
       {
         "command": "lv24-codex-chatgpt.signIn",
-        "title": "Sign in to Codex",
+        "title": "%command.lv24-codex-chatgpt.signIn%",
         "category": "ChatGPT (Codex)"
       },
       {
         "command": "lv24-codex-chatgpt.refreshModels",
-        "title": "Refresh Models",
+        "title": "%command.lv24-codex-chatgpt.refreshModels%",
         "category": "ChatGPT (Codex)"
       },
       {
         "command": "lv24-chatgpt-ui.restartApp",
-        "title": "Restart ChatGPT app with UI bridge",
+        "title": "%command.lv24-chatgpt-ui.restartApp%",
         "category": "ChatGPT (UI bridge)"
       },
       {
         "command": "lv24-chatgpt-ui.checkConnection",
-        "title": "Check Desktop Bridge Connection",
+        "title": "%command.lv24-chatgpt-ui.checkConnection%",
         "category": "ChatGPT (UI bridge)"
       },
       {
         "command": "lv24.memory.editCheckpoint",
-        "title": "Edit Project Checkpoint",
+        "title": "%command.lv24.memory.editCheckpoint%",
         "category": "LV24"
       },
       {
         "command": "lv24.memory.recovery",
-        "title": "Review Unresolved Tasks",
+        "title": "%command.lv24.memory.recovery%",
         "category": "LV24"
       },
       {
         "command": "lv24.memory.clear",
-        "title": "Clear Workspace Memory",
+        "title": "%command.lv24.memory.clear%",
         "category": "LV24"
       },
       {
         "command": "lv24.memory.history",
-        "title": "Review Task Journal",
+        "title": "%command.lv24.memory.history%",
         "category": "LV24"
       },
       {
         "command": "lv24.management.refresh",
-        "title": "Refresh Agent Management",
+        "title": "%command.lv24.management.refresh%",
         "category": "LV24",
         "icon": "$(refresh)"
       },
       {
         "command": "lv24.management.probe",
-        "title": "Check Connections",
+        "title": "%command.lv24.management.probe%",
         "category": "LV24",
         "icon": "$(plug)"
       },
       {
         "command": "lv24.management.transport",
-        "title": "Select Codex Transport",
+        "title": "%command.lv24.management.transport%",
         "category": "LV24"
       },
       {
         "command": "lv24.management.models",
-        "title": "Configure Agent Models",
+        "title": "%command.lv24.management.models%",
         "category": "LV24"
       },
       {
         "command": "lv24.management.concurrency",
-        "title": "Configure Worker Concurrency",
+        "title": "%command.lv24.management.concurrency%",
         "category": "LV24"
       },
       {
         "command": "lv24.management.reasoning",
-        "title": "Configure Desktop Reasoning",
+        "title": "%command.lv24.management.reasoning%",
         "category": "LV24"
       },
       {
         "command": "lv24.management.rotation",
-        "title": "Configure Context Rotation",
+        "title": "%command.lv24.management.rotation%",
         "category": "LV24"
       },
       {
         "command": "lv24.management.settings",
-        "title": "Open Extension Settings",
+        "title": "%command.lv24.management.settings%",
         "category": "LV24"
       }
     ],
     "configuration": {
-      "title": "LV24 Codex",
+      "title": "%configuration.title%",
       "properties": {
         "lv24.codex.transport": {
           "type": "string",
@@ -123,7 +123,7 @@
           ],
           "default": "cli",
           "scope": "application",
-          "description": "Choose the native Codex CLI or experimental App Server transport. No automatic fallback or retry after a request starts."
+          "description": "%setting.lv24.codex.transport%"
         },
         "lv24.codex.approvalMode": {
           "type": "string",
@@ -133,7 +133,7 @@
           ],
           "default": "deny",
           "scope": "application",
-          "description": "App Server only: deny extra permissions, or ask for one-time approval of fully described ordinary commands. Other grants are denied."
+          "description": "%setting.lv24.codex.approvalMode%"
         },
         "lv24.desktop.reasoningLevel": {
           "type": "string",
@@ -146,13 +146,13 @@
           ],
           "default": "2",
           "scope": "application",
-          "description": "Desktop picker position (Chat 0–2; Work 0–3). Current leaves selection unchanged. Unsupported levels are rejected."
+          "description": "%setting.lv24.desktop.reasoningLevel%"
         },
         "lv24.desktop.stream": {
           "type": "boolean",
           "default": true,
           "scope": "application",
-          "description": "Stream stable Markdown blocks while the desktop app generates; disable for final-answer-only delivery."
+          "description": "%setting.lv24.desktop.stream%"
         },
         "lv24.desktop.timeoutSeconds": {
           "type": "number",
@@ -160,7 +160,7 @@
           "maximum": 1800,
           "default": 300,
           "scope": "application",
-          "description": "Maximum time to wait for a completed Desktop Bridge response."
+          "description": "%setting.lv24.desktop.timeoutSeconds%"
         },
         "lv24.desktop.contextBudgets": {
           "type": "object",
@@ -171,7 +171,7 @@
             "maximum": 1000000
           },
           "scope": "application",
-          "description": "Estimated operational token budgets by model suffix or mode:model (e.g. chat:gpt-6.2). Not official context limits."
+          "description": "%setting.lv24.desktop.contextBudgets%"
         },
         "lv24.desktop.rotationThreshold": {
           "type": "number",
@@ -179,73 +179,73 @@
           "maximum": 0.9,
           "default": 0.75,
           "scope": "application",
-          "description": "Rotate before estimated context use reaches this fraction of the budget, minus reserved response space."
+          "description": "%setting.lv24.desktop.rotationThreshold%"
         },
         "lv24.desktop.reuseVerifiedChat": {
           "type": "boolean",
           "default": true,
           "scope": "application",
-          "description": "Reuse only the currently visible chat with verified turn keys and matching full host history. Disable for strict isolation; stable Copilot conversation IDs are unavailable."
+          "description": "%setting.lv24.desktop.reuseVerifiedChat%"
         },
         "lv24.repository.fallbackEnabled": {
           "type": "boolean",
           "default": true,
           "scope": "application",
-          "description": "Instruct native agents to prefer Desktop Commander and use an authorized GitHub connector if unavailable before writes."
+          "description": "%setting.lv24.repository.fallbackEnabled%"
         },
         "lv24.repository.githubRepository": {
           "type": "string",
           "default": "",
           "scope": "window",
-          "description": "Exact GitHub owner/repository mapping for the trusted workspace. Leave empty to require confirmation when local access fails."
+          "description": "%setting.lv24.repository.githubRepository%"
         },
         "lv24.repository.preflightEnabled": {
           "type": "boolean",
           "default": true,
           "scope": "application",
-          "description": "App Server only: discover MCP tools and perform read-only repository identity checks before submitting the turn. No automatic write or retry."
+          "description": "%setting.lv24.repository.preflightEnabled%"
         },
         "lv24.repository.desktopDeviceId": {
           "type": "string",
           "default": "",
           "scope": "window",
-          "description": "Optional Remote Desktop Commander device ID for repository preflight. Set if multiple computers are connected."
+          "description": "%setting.lv24.repository.desktopDeviceId%"
         },
         "lv24.memory.journalEnabled": {
           "type": "boolean",
           "default": true,
           "scope": "application",
-          "description": "Store local workspace task lifecycle metadata and Git checkpoints. No raw prompts or responses."
+          "description": "%setting.lv24.memory.journalEnabled%"
         },
         "lv24.memory.includeCheckpoint": {
           "type": "boolean",
           "default": false,
           "scope": "application",
-          "description": "Include the manually maintained workspace checkpoint in agent prompts. Off by default; review notes before enabling."
+          "description": "%setting.lv24.memory.includeCheckpoint%"
         },
         "lv24.orchestration.plannerModel": {
           "type": "string",
           "default": "gpt-6.2-sol",
           "scope": "application",
-          "description": "Codex model slug for the planner stage. Must be available to your account."
+          "description": "%setting.lv24.orchestration.plannerModel%"
         },
         "lv24.orchestration.workerModel": {
           "type": "string",
           "default": "gpt-6.2-sol",
           "scope": "application",
-          "description": "Codex model slug for the worker stage. Must be available to your account."
+          "description": "%setting.lv24.orchestration.workerModel%"
         },
         "lv24.orchestration.reviewerModel": {
           "type": "string",
           "default": "gpt-6.2-sol",
           "scope": "application",
-          "description": "Codex model slug for the reviewer stage. Must be available to your account."
+          "description": "%setting.lv24.orchestration.reviewerModel%"
         },
         "lv24.orchestration.writerModel": {
           "type": "string",
           "default": "gpt-6.2-sol",
           "scope": "application",
-          "description": "Codex model slug for the writer stage. Must be available to your account."
+          "description": "%setting.lv24.orchestration.writerModel%"
         },
         "lv24.orchestration.concurrency": {
           "type": "integer",
@@ -253,7 +253,7 @@
           "maximum": 4,
           "default": 2,
           "scope": "application",
-          "description": "Maximum concurrent analytical workers; writer is always single and separately approved."
+          "description": "%setting.lv24.orchestration.concurrency%"
         }
       }
     },
@@ -270,7 +270,7 @@
       "lv24.control": [
         {
           "id": "lv24.management",
-          "name": "Agent Management"
+          "name": "%view.management%"
         }
       ]
     },
@@ -302,5 +302,20 @@
     "@types/vscode": "1.146.0",
     "@vscode/vsce": "4.1.1",
     "typescript": "7.0.2"
-  }
+  },
+  "icon": "resources/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LevapVeeskela/lv24-agent-mcp.git"
+  },
+  "homepage": "https://github.com/LevapVeeskela/lv24-agent-mcp",
+  "keywords": [
+    "codex",
+    "chatgpt",
+    "copilot",
+    "agents",
+    "mcp",
+    "orchestration",
+    "context"
+  ]
 }

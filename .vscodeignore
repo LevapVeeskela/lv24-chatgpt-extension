@@ -1,6 +1,7 @@
 .git/**
 .github/**
 docs/**
+!docs/technical-history-through-0.9.0.md
 src/**
 tests/**
 tsconfig.json

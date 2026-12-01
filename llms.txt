@@ -1,0 +1,27 @@
+# LV24 Agents
+
+> Private unofficial VS Code Chat provider for native Codex CLI/App Server, Windows ChatGPT Desktop, context rotation, repository MCP routing, task recovery and bounded orchestration. Personal use only; not a model-only API or quota bypass.
+
+## Human documentation
+- [English](README.md)
+- [Русский](README.ru.md)
+- [简体中文](README.zh-CN.md)
+
+## Agent instructions / 指令 / Инструкции
+- [AGENTS.md](AGENTS.md): canonical architecture and engineering invariants
+- [Русский](AGENTS.ru.md)
+- [简体中文](AGENTS.zh-CN.md)
+
+## Authoritative sources
+- [Manifest](package.json): real configuration, providers, commands, dependencies
+- [Gateway](src/core/gateway.ts): request lifecycle
+- [App Server](src/codex/app-server.ts): native transport
+- [Desktop context](src/core/desktop-context.ts): estimated budgeting and verified reuse
+- [Repository router](src/core/repository-router.ts): preflight, not full tool enforcement
+- [Orchestrator](src/core/orchestrator.ts): bounded plan/worker/review stages
+- [Journal](src/core/task-journal.ts): local metadata and manual recovery
+- [Changelog](CHANGELOG.md): evidence and release limitations
+- [Historical technical notes](docs/technical-history-through-0.9.0.md): historical, not current behavior
+
+## Validation
+Run npm test and npm run package. Read source/tests before assuming capability. No automatic replay, privilege escalation, publication or merge. Live smoke tests are opt-in. Current release is preliminary; consult changelog for exact evidence.

@@ -1,0 +1,32 @@
+# Changelog
+
+## 0.9.1 — documentation and release candidate
+
+English / Русский / 简体中文
+
+- EN: Three user guides, three agent guides, llms.txt discovery index, localized extension metadata and new PNG icon. Preserved earlier engineering notes in a historical document.
+- RU: Три пользовательских руководства, три руководства для агентов, индекс llms.txt, локализованное описание расширения и новая PNG-иконка. Сохранена техническая история.
+- 中文：三种语言的用户文档与智能体指南、llms.txt 索引、本地化扩展元数据和新 PNG 图标，保留技术历史。
+- Private personal-use pre-release. Runtime behavior is unchanged from 0.9.0 except release metadata. Writer live success and full VS Code UI/restart/multi-window E2E are not established; do not consider this a stable 1.0.0.
+
+## 0.9.0 — native management view
+
+Connections, settings, request status/dependencies, estimated context and recovery. 112 automated tests passed; live CDP, App Server handshake and MCP repository preflight verified.
+
+## 0.8.0 — experimental orchestration
+
+Bounded DAG, parallel isolated analysis, synthesis, approved single-writer path and independent review. Live planning/parallel analysis/synthesis verified; Writer outcome unconfirmed.
+
+## 0.7.0 — journal and recovery
+
+Workspace-local metadata, manually maintained checkpoint and unresolved-task review. Live read-only GitHub fallback and matching HEAD verified; remote writes not tested.
+
+## 0.6.0 / 0.5.1
+
+MCP capability discovery and preflight; Desktop verified reuse and context rotation. Live rotation tested with artificial budget.
+
+## 0.4.1 / 0.3.0 / 0.2.6
+
+Native App Server streaming and server-confirmed interruption, common gateway/queue/session isolation, initial critical fixes.
+
+See docs/technical-history-through-0.9.0.md for historical engineering detail.

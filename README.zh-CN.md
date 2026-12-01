@@ -1,0 +1,100 @@
+<p align="center"><img src="resources/icon.png" alt="LV24 Agents" width="128"></p>
+
+# LV24 Agents — VS Code 的 ChatGPT 与 Codex 集成
+
+[English](README.md) · [Русский](README.ru.md) · **简体中文**
+
+面向个人使用的私有、非官方 VS Code 扩展，将原生 Codex 智能体和 Windows ChatGPT 桌面界面接入 VS Code Chat（包括兼容的 Copilot Chat 模型选择器）。管理传输方式、智能体编排、内部会话轮换及中断任务恢复，而无需重置用户可见的对话。
+
+[发行版本](https://github.com/LevapVeeskela/lv24-agent-mcp/releases) · [智能体指南](AGENTS.zh-CN.md) · [技术历史](docs/technical-history-through-0.9.0.md)
+
+> 个人使用预发行版。与 OpenAI、Microsoft 或 GitHub 无官方关联。这不是通用模型 API，也不是绕过订阅、配额或服务限制的方式。请使用已授权的账户和工具，并遵守相关服务条款。当前许可证不允许再分发或在 Marketplace 发布。
+
+## 功能
+
+| 功能 | 说明 |
+| --- | --- |
+| Codex CLI / App Server | 原生智能体执行、JSON-RPC 流式输出与取消；默认 CLI。 |
+| ChatGPT Desktop | 实验性 Windows UI 桥接、验证模型选择、推理档位和稳定 Markdown 块流式输出。 |
+| 上下文轮换 | 按模型和模式估算预算，必要时创建新内部会话并迁移有限历史；Copilot 可见对话不变。 |
+| 仓库路由 | App Server 发现真实 MCP 工具，先验证 Desktop Commander，再验证 GitHub 仓库、分支和 HEAD；CLI/Desktop 使用智能体指令。 |
+| 智能体编排 | Analysis 和 Implementation 虚拟模型；规划器、1–4 个分析智能体、依赖调度、综合与单个明确批准的写入智能体。 |
+| 记忆与恢复 | 本地任务元数据、Git 检查点、用户维护的项目笔记和未解决任务。 |
+| 管理面板 | LV24 Agents 原生侧边栏：连接诊断、角色设置、任务依赖、进度及估算上下文。 |
+
+## 安装
+
+要求：VS Code 1.146+、受信任的本地工作区；Codex 传输需要已授权并登录的 Codex CLI；可选 UI 桥接需要 Windows ChatGPT Desktop。模型与工具取决于账户和运行环境。
+
+1. 从私有 [GitHub 发行版](https://github.com/LevapVeeskela/lv24-agent-mcp/releases) 获取 VSIX，或在本地构建。
+2. 在 VS Code 执行 **Extensions: Install from VSIX...**，或运行：
+
+```powershell
+code --install-extension .\lv24-codex-chatgpt-0.9.1.vsix --force
+```
+
+3. 重新加载 VS Code，打开受信任的项目，并进入 Activity Bar 中的 **LV24 Agents**。
+4. 使用 **Check Connections**；必要时通过官方 Codex CLI 登录。在兼容模型选择器中选择 **ChatGPT (Codex)** 或 **ChatGPT (UI bridge)**。
+5. 如果同意关闭桌面应用，可执行扩展的重启命令来启用桥接。CDP 必须仅监听回环地址，不要向网络开放调试端口，也不要同时进行其他写入操作。
+
+## 工作模式
+
+- **Codex：** 原生编程智能体。App Server 支持流式输出、确认取消及只读 MCP 预检。默认拒绝额外权限。
+- **Desktop：** 仅在完整可用历史和可见轮次标识匹配时继续会话；不匹配或达到预算阈值时创建内部新会话。
+- **Orchestrator — Analysis：** 对传入上下文进行并行只读分析，然后综合结果。
+- **Orchestrator — Implementation：** 实验功能，需要干净且受信任的 Git 根目录、单独授权、单个本地写入智能体和有限的独立审查。不自动提交、推送或合并。
+
+编排选项是虚拟提供者模型，并非 Copilot 新增的原生模式。多次生成会消耗相应 Codex 配额。
+
+## 推荐设置
+
+```json
+{
+  "lv24.codex.transport": "app-server",
+  "lv24.codex.approvalMode": "deny",
+  "lv24.desktop.reasoningLevel": "2",
+  "lv24.desktop.stream": true,
+  "lv24.desktop.reuseVerifiedChat": true,
+  "lv24.desktop.rotationThreshold": 0.75,
+  "lv24.desktop.contextBudgets": {
+    "chat:gpt-6.2": 48000,
+    "chat:gpt-6": 32000,
+    "chat:gpt-5.6-sol": 24000
+  },
+  "lv24.repository.fallbackEnabled": true,
+  "lv24.repository.preflightEnabled": true,
+  "lv24.memory.journalEnabled": true,
+  "lv24.memory.includeCheckpoint": false,
+  "lv24.orchestration.concurrency": 2
+}
+```
+
+上下文预算是保守的运行估计，不是官方上下文窗口。实际令牌数和隐藏智能体状态不可见。不会静默截断当前请求；较旧历史可能被省略或以明确标记的原文摘录保留。推理档位：Chat 0–2，Work 0–3，current 保留当前选择。
+
+在相应工作区设置 `lv24.repository.githubRepository` 为准确的 owner/repo，或由 App Server 从支持的 GitHub origin 推断。多设备时设置 `lv24.repository.desktopDeviceId`。每个运行环境必须具备已授权的连接；一处可用不代表其他环境可用。未经明确授权不得发布仓库。
+
+在 lv24.orchestration 下的 plannerModel、workerModel、reviewerModel、writerModel 可分别指定已授权的 Codex 模型标识（默认 gpt-6.2-sol）。出现在目录中并不保证推理可用。
+
+## 故障排查与限制
+
+| 现象 | 处理方式 |
+| --- | --- |
+| Desktop 不可用 | 检查应用、网络、CDP 和模式；运行 Check Connections。不要绕过禁用的发送按钮。 |
+| modelNotFound | 验证账户和模型，选择有权限的模型。不得自动重试已启动任务。 |
+| GitHub 回退未确认 | 检查连接、仓库映射、工作树和 HEAD；不一致时先人工核对。 |
+| 任务中断 | 使用 Review Unresolved Tasks，核对文件和 Git 状态后手动确认；不自动重放。 |
+| 上下文超出预算 | 拆分输入或调整预算；历史迁移不保证完整保留所有细节。 |
+
+UI 桥接依赖可能变化的桌面 DOM。稳定版 VS Code 提供者 API 不提供可靠的会话 ID；相同历史无法区分，需要严格隔离时关闭复用。不支持图像、二进制附件或宿主原生工具调用。发现 MCP 不等于具备写权限；原生智能体内部工具调用并非全部被拦截。只读配置经过检查，但不构成绝对的操作系统安全边界。避免其他窗口或人工并行写入。
+
+任务日志保存本地元数据，不保存原始提示词或回答。用户维护的项目检查点仅在明确启用后发送给模型。这不是加密保管库。
+
+## 开发与验证
+
+```sh
+npm ci
+npm test
+npm run package
+```
+
+使用 TypeScript、Node 测试运行器和 VSCE。实时冒烟测试需单独运行并使用授权账户，部分测试消耗配额。预发行版不代表所有集成已达到生产级稳定性。参见 [智能体指南](AGENTS.zh-CN.md)、[llms.txt](llms.txt)、[变更日志](CHANGELOG.md) 和 [技术历史](docs/technical-history-through-0.9.0.md)。
