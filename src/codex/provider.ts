@@ -1,10 +1,10 @@
 import * as vscode from 'vscode';
 import { findCodexBinary, loadCodexModels, runCodex } from './cli';
 import { FALLBACK_CATALOG, type CodexCatalogModel } from './models';
-import { runChatGptUiPrompt } from '../ui/app';
-import { isTitleRequest, titleFromRequest } from '../ui/prompt';
 import { errorMessage, log } from '../log';
-import { textOf, lastUserText, mapMessages } from '../message';
+import { AgentGateway } from '../core/gateway';
+import { desktopModels } from '../core/models';
+import { desktopRoute } from '../core/desktop-route';
 
 function toModelInfo(model: CodexCatalogModel): vscode.LanguageModelChatInformation {
   const contextWindow = model.context_window ?? model.max_context_window ?? 500_000;
@@ -28,61 +28,10 @@ function toModelInfo(model: CodexCatalogModel): vscode.LanguageModelChatInformat
   };
 }
 
-interface UiAlias {
-  readonly id: string;
-  readonly label: string;
-  readonly info: vscode.LanguageModelChatInformation;
-}
-
-const UI_ALIASES: readonly UiAlias[] = [
-  {
-    id: 'ui-gpt-6.2',
-    label: 'GPT-6.2',
-    info: {
-      id: 'ui-gpt-6.2',
-      name: 'GPT-6.2 (High) — ChatGPT app',
-      family: 'chatgpt-ui',
-      version: '1.0.0',
-      detail: 'ChatGPT app · reasoning High',
-      tooltip: 'Uses the ChatGPT app UI bridge and Desktop Commander, not Codex quota.',
-      maxInputTokens: 484_000,
-      maxOutputTokens: 16_000,
-      capabilities: { toolCalling: false, imageInput: false }
-    }
-  },
-  {
-    id: 'ui-gpt-6',
-    label: 'GPT-6',
-    info: {
-      id: 'ui-gpt-6',
-      name: 'GPT-6 (High) — ChatGPT app',
-      family: 'chatgpt-ui',
-      version: '1.0.0',
-      detail: 'ChatGPT app · reasoning High',
-      tooltip: 'Uses the ChatGPT app UI bridge and Desktop Commander, not Codex quota.',
-      maxInputTokens: 484_000,
-      maxOutputTokens: 16_000,
-      capabilities: { toolCalling: false, imageInput: false }
-    }
-  },
-  {
-    id: 'ui-gpt-5.6-sol',
-    label: 'GPT-5.6 Sol',
-    info: {
-      id: 'ui-gpt-5.6-sol',
-      name: 'GPT-5.6 Sol (High) — ChatGPT app',
-      family: 'chatgpt-ui',
-      version: '1.0.0',
-      detail: 'ChatGPT app · reasoning High',
-      tooltip: 'Uses the ChatGPT app UI bridge and Desktop Commander, not Codex quota.',
-      maxInputTokens: 484_000,
-      maxOutputTokens: 16_000,
-      capabilities: { toolCalling: false, imageInput: false }
-    }
-  }
-];
+const UI_ALIASES = desktopModels(true);
 
 export class CodexChatProvider implements vscode.LanguageModelChatProvider, vscode.Disposable {
+  constructor(private readonly gateway: AgentGateway) {}
   private models: vscode.LanguageModelChatInformation[] = [];
   private readonly changeEmitter = new vscode.EventEmitter<void>();
 
@@ -122,88 +71,26 @@ export class CodexChatProvider implements vscode.LanguageModelChatProvider, vsco
     progress: vscode.Progress<vscode.LanguageModelResponsePart>,
     token: vscode.CancellationToken
   ): Promise<void> {
-    if (token.isCancellationRequested) {
-      return;
-    }
-
-    const rawPrompt = lastUserText(messages);
-    if (!rawPrompt) {
-      throw new Error('No user message to send to Codex.');
-    }
-
-    if (isTitleRequest(rawPrompt)) {
-      const title = titleFromRequest(rawPrompt) ?? 'ChatGPT';
-      progress.report(new vscode.LanguageModelTextPart(title));
-      return;
-    }
-
-    if (!vscode.workspace.isTrusted) throw new Error('Trust the workspace before sending project context.');
-    const prompt = mapMessages(messages);
-
-    const uiAlias = UI_ALIASES.find(alias => alias.id === model.id);
-    if (uiAlias) {
-
-      const controller = new AbortController();
-      const cancellation = token.onCancellationRequested(() => controller.abort());
-      if (token.isCancellationRequested) controller.abort();
-      try {
-        const answer = await runChatGptUiPrompt(
-          prompt,
-          uiAlias.label,
-          controller.signal,
-          true
-        );
-        if (answer) {
-          progress.report(new vscode.LanguageModelTextPart(answer));
-        }
-      } catch (error) {
-
-        if (controller.signal.aborted) {
-          return;
-        }
-        const message = errorMessage(error);
-        log(`ChatGPT UI bridge failed: ${message}`);
-        void vscode.window.showErrorMessage(`ChatGPT (UI bridge): ${message}`);
-        progress.report(new vscode.LanguageModelTextPart(`\n\n**ChatGPT UI bridge error:** ${message}`));
-        return;
-      } finally {
-        cancellation.dispose();
+    await this.gateway.respond(messages, token, progress, () => {
+      const alias = UI_ALIASES.find(candidate => candidate.id === model.id);
+      if (alias) return desktopRoute(alias.id, alias.label);
+      const folders = vscode.workspace.workspaceFolders ?? [];
+      if (folders.length !== 1 || folders[0].uri.scheme !== 'file') {
+        throw new Error('Open a single trusted local workspace folder before running Codex.');
       }
-      return;
-    }
-
-    const binary = findCodexBinary();
-    const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    if (!cwd || !vscode.workspace.isTrusted) {
-      throw new Error('Open a trusted workspace before running the Codex agent.');
-    }
-    const controller = new AbortController();
-    const cancellation = token.onCancellationRequested(() => controller.abort());
-
-    const run = async (): Promise<void> => {
-      await runCodex({
-        binary,
-        model: model.id,
-        prompt,
-        cwd,
-        signal: controller.signal,
-        onText: text => progress.report(new vscode.LanguageModelTextPart(text))
-      });
-    };
-
-    try {
-      await run();
-    } catch (error) {
-      if (controller.signal.aborted) {
-        return;
-      }
-      const message = errorMessage(error);
-      log(`Codex run failed: ${message}`);
-      void vscode.window.showErrorMessage(`ChatGPT (Codex): ${message}`);
-      throw new Error(message);
-    } finally {
-      cancellation.dispose();
-    }
+      const cwd = folders[0].uri.fsPath;
+      return {
+        resource: 'codex-workspace:' + (process.platform === 'win32' ? cwd.toLowerCase() : cwd),
+        workspace: folders[0].uri.toString(), transport: 'codex-cli', model: model.id,
+        async run(request) {
+          const result = await runCodex({
+            binary: findCodexBinary(), model: model.id, prompt: request.prompt,
+            cwd, signal: request.signal, onText: request.emit
+          });
+          return result.threadId;
+        }
+      };
+    });
   }
 
   async provideTokenCount(
@@ -211,8 +98,7 @@ export class CodexChatProvider implements vscode.LanguageModelChatProvider, vsco
     text: string | vscode.LanguageModelChatRequestMessage,
     _token: vscode.CancellationToken
   ): Promise<number> {
-    const value = typeof text === 'string' ? text : textOf(text);
-    return Math.max(1, Math.ceil(value.length / 4));
+    return this.gateway.tokenCount(text);
   }
 
   refresh(): void {

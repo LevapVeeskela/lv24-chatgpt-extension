@@ -100,11 +100,15 @@ export async function runCodex(options: RunCodexOptions): Promise<RunCodexResult
     let stderr = '';
     let threadId = options.threadId;
     let settled = false;
-    let aborted = false;
-    const deadline = setTimeout(() => {
+    let failure: Error | undefined;
+    let completedTurn = false;
+    const stop = (error: Error): void => {
+      if (failure || settled) return;
+      failure = error;
+      // Hold the workspace queue until the child closes, not just until kill is requested.
       child.kill();
-      finish(new Error('Codex request timed out.'));
-    }, 15 * 60_000);
+    };
+    const deadline = setTimeout(() => stop(new Error('Codex request timed out.')), 15 * 60_000);
 
     const finish = (error?: Error): void => {
       if (settled) {
@@ -126,17 +130,7 @@ export async function runCodex(options: RunCodexOptions): Promise<RunCodexResult
       }
     };
 
-    const onAbort = (): void => {
-      aborted = true;
-      child.kill();
-      finish(new Error('Cancelled.'));
-    };
-
-    if (options.signal.aborted) {
-      onAbort();
-      finish(new Error('Cancelled.'));
-      return;
-    }
+    const onAbort = (): void => stop(new Error('Cancelled.'));
     options.signal.addEventListener('abort', onAbort, { once: true });
 
     const handleLine = (line: string): void => {
@@ -145,7 +139,7 @@ export async function runCodex(options: RunCodexOptions): Promise<RunCodexResult
         return;
       }
 
-      if (settled) return;
+      if (settled || failure) return;
       let event: Record<string, unknown>;
       try {
         event = JSON.parse(trimmed) as Record<string, unknown>;
@@ -160,6 +154,7 @@ export async function runCodex(options: RunCodexOptions): Promise<RunCodexResult
         return;
       }
 
+      if (type === 'turn.completed') { completedTurn = true; return; }
       if (type === 'item.completed') {
         const item = event.item as Record<string, unknown> | undefined;
         if (item?.type === 'agent_message' && typeof item.text === 'string' && item.text.length > 0) {
@@ -172,19 +167,17 @@ export async function runCodex(options: RunCodexOptions): Promise<RunCodexResult
 
       if (type === 'turn.failed' || type === 'error') {
         const message = typeof event.message === 'string' ? event.message : JSON.stringify(event);
-        child.kill();
-        finish(new Error(`codex: ${redact(message).slice(0, 800)}`));
+        stop(new Error(`codex: ${redact(message).slice(0, 800)}`));
       }
     };
 
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
     child.stdout.on('data', (chunk: string) => {
-      if (settled) return;
+      if (settled || failure) return;
       stdoutBuffer += chunk;
       if (stdoutBuffer.length > 8 * 1024 * 1024) {
-        child.kill();
-        finish(new Error('Codex JSONL output exceeded the buffer limit.'));
+        stop(new Error('Codex JSONL output exceeded the buffer limit.'));
         return;
       }
       let newline = stdoutBuffer.indexOf('\n');
@@ -192,7 +185,7 @@ export async function runCodex(options: RunCodexOptions): Promise<RunCodexResult
         const line = stdoutBuffer.slice(0, newline);
         stdoutBuffer = stdoutBuffer.slice(newline + 1);
         handleLine(line);
-        if (settled) {
+        if (settled || failure) {
           return;
         }
         newline = stdoutBuffer.indexOf('\n');
@@ -204,27 +197,25 @@ export async function runCodex(options: RunCodexOptions): Promise<RunCodexResult
     });
 
     child.on('error', error => {
-      finish(new Error(`Failed to start Codex: ${redact(error.message)}`));
+      failure ??= new Error(`Codex process error: ${redact(error.message)}`);
     });
 
     child.on('close', code => {
-      if (!settled && stdoutBuffer.trim()) handleLine(stdoutBuffer);
-      if (aborted) {
-        finish(new Error('Cancelled.'));
-        return;
-      }
+      if (!settled && !failure && stdoutBuffer.trim()) handleLine(stdoutBuffer);
+      if (failure) { finish(failure); return; }
       if (code !== 0 && !settled) {
         const detail = stderr.trim() || `codex exited with code ${code}`;
         finish(new Error(`Codex failed: ${redact(detail).slice(0, 800)}`));
         return;
       }
+      if (!completedTurn) { finish(new Error('Codex exited without a completed turn.')); return; }
       finish();
     });
 
     child.stdin.on('error', error => {
-      child.kill();
-      finish(new Error(`Codex input failed: ${redact(error.message)}`));
+      stop(new Error(`Codex input failed: ${redact(error.message)}`));
     });
-    child.stdin.end(options.prompt);
+    if (options.signal.aborted) onAbort();
+    if (!failure) child.stdin.end(options.prompt);
   });
 }

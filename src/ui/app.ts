@@ -86,26 +86,21 @@ export async function waitForBridge(timeoutMs = 30_000): Promise<void> {
 
 export async function restartChatGptApp(): Promise<void> {
   if (bridgeBusy) throw new Error('Cannot restart while a ChatGPT UI request is in progress.');
-  if (await isBridgeReady()) {
-    return;
+  bridgeBusy = true;
+  try {
+    if (await isBridgeReady()) return;
+    const exe = findChatGptExe();
+    if (!exe) throw new Error('ChatGPT.exe was not found. Install or start the ChatGPT desktop app first.');
+    await execFileAsync('taskkill', ['/IM', 'ChatGPT.exe', '/F']).catch(() => undefined);
+    await sleep(3_000);
+    const child = spawn(exe, [`--remote-debugging-port=${DEBUG_PORT}`], {
+      detached: true, stdio: 'ignore', windowsHide: true
+    });
+    child.unref();
+    await waitForBridge();
+  } finally {
+    bridgeBusy = false;
   }
-
-  const exe = findChatGptExe();
-  if (!exe) {
-    throw new Error('ChatGPT.exe was not found. Install or start the ChatGPT desktop app first.');
-  }
-
-  await execFileAsync('taskkill', ['/IM', 'ChatGPT.exe', '/F']).catch(() => undefined);
-  await sleep(3_000);
-
-  const child = spawn(exe, [`--remote-debugging-port=${DEBUG_PORT}`], {
-    detached: true,
-    stdio: 'ignore',
-    windowsHide: true
-  });
-  child.unref();
-
-  await waitForBridge();
 }
 
 interface AssistantState {

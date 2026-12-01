@@ -3,14 +3,16 @@ import { CodexChatProvider } from './codex/provider';
 import { ChatGptUiProvider } from './ui/provider';
 import { restartChatGptApp } from './ui/app';
 import { log } from './log';
+import { AgentGateway } from './core/gateway';
 
 const CODEX_VENDOR = 'lv24-codex-chatgpt';
 const UI_VENDOR = 'lv24-chatgpt-ui';
 
 export function activate(context: vscode.ExtensionContext): void {
-  const codexProvider = new CodexChatProvider();
-  const uiProvider = new ChatGptUiProvider();
-  context.subscriptions.push(codexProvider, uiProvider);
+  const gateway = new AgentGateway();
+  const codexProvider = new CodexChatProvider(gateway);
+  const uiProvider = new ChatGptUiProvider(gateway);
+  context.subscriptions.push(gateway, codexProvider, uiProvider);
 
   context.subscriptions.push(vscode.lm.registerLanguageModelChatProvider(CODEX_VENDOR, codexProvider));
   context.subscriptions.push(vscode.lm.registerLanguageModelChatProvider(UI_VENDOR, uiProvider));

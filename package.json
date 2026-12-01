@@ -2,7 +2,7 @@
   "name": "lv24-codex-chatgpt",
   "displayName": "ChatGPT (Codex) for Copilot",
   "description": "ChatGPT/Codex providers for VS Code Chat: native Codex mode and a ChatGPT desktop app UI bridge.",
-  "version": "0.2.6",
+  "version": "0.3.0",
   "publisher": "lv24",
   "private": true,
   "license": "UNLICENSED",

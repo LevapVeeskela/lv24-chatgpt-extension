@@ -25,14 +25,18 @@ preserved. Title requests are handled locally.
 ## Conversation isolation
 
 The current stable provider interface does not expose a reliable conversation
-identifier. Version 0.2.6 starts a new underlying request for each real user
+identifier. Version 0.3.0 starts a new underlying request for each real user
 turn and supplies the available text transcript as context. It deliberately
 does not infer session identity from a first message, and it never retries
 agent actions automatically after failure. This trades extra context tokens
 and new desktop conversations for isolation. Native agent state not present
 in the transcript cannot be recovered.
 
-The UI bridge refuses concurrent requests in the same extension host, requires
+The shared gateway queues up to eight waiting requests per resource in FIFO
+order, cancels queued work and serializes both UI aliases against a single
+desktop resource (and Codex requests per workspace folder). The session registry
+supports explicit host IDs but remains stateless with the current provider API.
+The UI bridge requires
 an expected local CDP page and an empty new chat, and does not read or overwrite
 the clipboard. It is not a security boundary against other local processes:
 CDP is privileged, and multiple VS Code windows or manual app interaction are
@@ -45,7 +49,22 @@ not fully isolated. Do not expose the debugging endpoint over the network.
     npm run package
 
 Tests compile the TypeScript project and exercise transcript mapping, title
-handling, and CDP target validation/lifecycle. The packaged extension is a
+handling, CDP target validation/lifecycle, FIFO scheduling, session isolation,
+gateway routing and CLI completion/cancellation using test doubles.
+Codex requests require one trusted local workspace folder.
+
+## App Server research
+
+The installed Codex executable supports the stdio App Server protocol. Run the
+read-only discovery probe (requires an absolute executable path):
+
+    node scripts/probe-app-server.cjs "C:\path\to\codex.exe"
+
+The probe performs initialize, initialized and model/list, then closes the
+process without starting a turn or granting approvals. On Codex CLI
+0.171.0-alpha.13.2 (Windows) it returned 11 visible models. The production
+provider still uses the CLI; switching to App Server requires explicit turn
+event mapping, interrupt handling and safe interactive approval support. The packaged extension is a
 local VSIX; live app/Codex smoke tests require a user-authorized session.
 
 ## Known limitations
