@@ -25,8 +25,7 @@ preserved. Title requests are handled locally.
 ## Conversation isolation
 
 The current stable provider interface does not expose a reliable conversation
-identifier. Version 0.5.0 starts a new underlying request for each real user
-turn and supplies the available text transcript as context. It deliberately
+identifier. Version 0.5.1 keeps Codex requests isolated. Desktop can reuse only the currently visible verified chat or open a new one with a bounded host transcript. It deliberately
 does not infer session identity from a first message, and it never retries
 agent actions automatically after failure. This trades extra context tokens
 and new desktop conversations for isolation. Native agent state not present
@@ -99,9 +98,9 @@ Switch back to CLI explicitly if incompatible. No automatic fallback occurs.
 
 ## Desktop Bridge settings (experimental)
 
-The current Windows app model picker was inspected directly and exposes ten
+The Windows Work-mode picker was inspected directly and exposes ten
 named models (Astra, Sol, Terra and Luna variants). The historical GPT-6.2 and
-GPT-6 provider IDs are retained as explicitly named Sol aliases. A model must
+GPT-6 provider IDs are retained as Sol aliases in Work and exact GPT-6.2/GPT-6 in normal Chat. A model must
 match exactly and its selection must be verified before submission.
 The catalog is a snapshot of the inspected UI, not a live availability promise.
 
@@ -109,7 +108,7 @@ The catalog is a snapshot of the inspected UI, not a live availability promise.
     "lv24.desktop.stream": true,
     "lv24.desktop.timeoutSeconds": 300
 
-Reasoning levels are the actual four slider positions (0–3); "current" leaves
+Reasoning levels are the actual slider positions (Chat 0–2; Work 0–3); "current" leaves
 the position unchanged. The app determines their semantics. The bridge
 streams stable Markdown blocks, holding the mutable last block until
 completion, and rejects conflicting rewrites rather than duplicating text.
@@ -128,7 +127,7 @@ During v0.5.0 validation, the CDP endpoint, picker and reasoning selection
 worked in ChatGPT Work, but the send button remained disabled after inserting
 the verified prompt. No request was submitted and the exact test draft was
 cleared. Select an appropriate project if the app requires one and verify
-that sending works manually before repeating the test.
+that sending works manually before repeating the test. In v0.5.1 normal\nChat mode passed a live generation and a three-turn continuation/rotation\nsmoke test with a deliberately lowered context budget.
 
 The bridge does not switch app modes, select projects or bypass a disabled
 send control. It refuses to overwrite existing drafts. Cancellation stops the
@@ -136,11 +135,55 @@ desktop response only if the submitted user message can be identified;
 otherwise it cancels locally. Manual interaction and multiple extension
 hosts remain outside the bridge's isolation guarantees.
 
+## Context rotation and repository fallback (0.5.1)
+
+Desktop estimates input and output tokens using UTF-8 byte length / 2 plus
+fixed overhead, not an official tokenizer or actual server context usage.
+Initial operational budgets: GPT-6.2 48000, GPT-6/6.1 32000, GPT-5.6 24000.
+The rotation ceiling is budget × threshold minus a response reserve (up to
+8192 estimated tokens). Configure per model suffix or mode:model:
+
+    "lv24.desktop.reuseVerifiedChat": true,
+    "lv24.desktop.rotationThreshold": 0.75,
+    "lv24.desktop.contextBudgets": {
+      "chat:gpt-6.2": 48000,
+      "work:gpt-6.2-astra": 64000
+    }
+
+The manager compares the complete available host transcript prefix, workspace,
+model, mode, reasoning configuration, last assistant response and visible DOM
+turn keys. A mismatch, lost state, host history truncation or exceeded budget
+opens a fresh Desktop chat before submission. Only the latest user request
+is sent on a verified continuation. A fresh chat receives recent history and
+the first task if it fits; older entries may be omitted or represented by\nliteral, marked excerpts with an explicit omission count.
+The current request is never truncated. No synthetic summaries are presented
+as facts. Copilot's visible transcript is not reset. The stable VS Code API
+does not expose a conversation ID; indistinguishable identical transcripts
+remain a limitation. Disable reuse for strict isolation. Native tool state
+and unseen chat context cannot be reconstructed; rotation is not a guarantee
+against model degradation or server-side context compaction.
+
+Repository fallback policy is passed to both native agent transports:
+
+    "lv24.repository.fallbackEnabled": true,
+    "lv24.repository.githubRepository": "owner/repo"
+
+Set the repository mapping only for the matching trusted workspace.
+The agent should check Desktop Commander first, then use an authorized
+GitHub connector for the exact repository and branch if local access is
+unavailable before any writes. If either connection or mapping is missing,
+ask the user to connect the appropriate integration and publish the repository
+if necessary. No automatic publishing, credential access, or replay after
+uncertain writes is allowed. GitHub may only provide read access in ChatGPT;
+use an authorized write-capable Codex workflow for edits. This is an agent
+instruction, not a deterministic connector implementation or an installation
+mechanism. Plugins must be available and authorized in each active runtime.
+
 ## Known limitations
 
 - Desktop responses use best-effort Markdown reconstruction and block-level
   streaming, not raw token streaming. Live response completion/streaming is
-  still unverified; rich interactive widgets are unsupported.
+  subject to live UI compatibility; rich interactive widgets are unsupported.
 - Cancellation and model selection depend on the desktop UI and require live
   smoke testing. The native CLI may spawn subprocesses whose lifecycle depends
   on the operating system.

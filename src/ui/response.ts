@@ -8,7 +8,7 @@ export function inspectResponse(): ResponseSnapshot {
   const bodies = Array.from(document.querySelectorAll('[data-response-body]')).filter(visible);
   const body = bodies.at(-1);
   const composer = Array.from(document.querySelectorAll('.ProseMirror[contenteditable="true"]')).filter(visible);
-  const send = buttons.some(b => /^(Send|Send message|Отправить|Отправить сообщение)$/i.test(label(b)));
+  const send = buttons.some(b => /^(Send|Send message|Отправить|Отправить сообщение|Start voice conversation|Начать голосовой разговор|Start voice mode)$/i.test(label(b)));
   const render = (node: Node, depth = 0): string => {
     if (depth > 80) return '';
     if (node.nodeType === 3) return node.textContent || '';
@@ -67,8 +67,12 @@ export function inspectResponse(): ResponseSnapshot {
   const completedAction = buttons.some(b => /^(Copy|Copy response|Копировать|Копировать ответ)$/i.test(label(b)) &&
     !!body && !!b.closest('[data-message-author-role="assistant"], [data-message-id], [data-response-body]') &&
     b.closest('[data-message-author-role="assistant"], [data-message-id], [data-response-body]')?.contains(body));
-  return { count:bodies.length, text, streaming:stop, composerReady:composer.length===1 && send, completedAction,
-    identity: location.href, userCount:document.querySelectorAll('[data-message-author-role="user"]').length };
+  const turns = Array.from(document.querySelectorAll('[data-turn-key]')).filter(visible);
+  const turnKeys = turns.map(t=>t.getAttribute('data-turn-key') || '');
+  const lastTurn = turns.at(-1);
+  const complete = !!lastTurn?.querySelector('[data-talvt-turn-state="complete"]') && !!body && lastTurn.contains(body);
+  return { count:bodies.length, text, streaming:stop, composerReady:composer.length===1 && send, completedAction:completedAction || complete,
+    identity: location.href, turnKeys, userCount:turns.length || document.querySelectorAll('[data-message-author-role="user"]').length };
 }
 export interface ResponseSnapshot {
   count: number;
@@ -78,6 +82,7 @@ export interface ResponseSnapshot {
   completedAction: boolean;
   identity: string;
   userCount: number;
+  turnKeys: string[];
 }
 
 /** Append-only Markdown streaming: only stable block boundaries are emitted
@@ -89,8 +94,9 @@ export class ResponseTracker {
   private sawStreaming = false;
   private responseIdentity?: string;
   constructor(private readonly startCount: number, private readonly baselineUsers: number,
-              private readonly emit: (text: string) => void, private readonly streaming = true) {}
+              private readonly emit: (text: string) => void, private readonly streaming = true, private readonly baselineKeys: readonly string[] = []) {}
   accept(state: ResponseSnapshot): string | undefined {
+    if (this.baselineKeys.length && !this.baselineKeys.every((key,i)=>state.turnKeys?.[i]===key)) throw Error('ChatGPT conversation changed during the request.');
     if (state.count < this.startCount || state.count > this.startCount+1 ||
         state.userCount > this.baselineUsers+1) throw Error('ChatGPT conversation changed during the request.');
     if (state.streaming) this.sawStreaming = true;

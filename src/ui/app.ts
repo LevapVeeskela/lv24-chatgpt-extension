@@ -179,7 +179,7 @@ async function setReasoning(client: CdpClient, level: ReasoningLevel): Promise<v
     });
     return {points, value:Number(thumb.getAttribute('aria-valuenow')), min:Number(thumb.getAttribute('aria-valuemin')), max:Number(thumb.getAttribute('aria-valuemax'))};
   })()`);
-  if (!slider || slider.min !== 0 || slider.max !== 3 || slider.points.length !== 4) {
+  if (!slider || slider.min !== 0 || ![2,3].includes(slider.max) || slider.points.length !== slider.max+1 || level > slider.max) {
     throw Error('ChatGPT reasoning slider has an unsupported layout.');
   }
   if (slider.value !== level) {
@@ -228,6 +228,8 @@ export interface DesktopRequestOptions {
   readonly timeoutMs?: number;
   readonly stream?: boolean;
   readonly onText?: (text: string) => void;
+  readonly plan?: (mode: string, state: ResponseSnapshot) => {prompt:string;reuse:boolean};
+  readonly onComplete?: (mode: string, state: ResponseSnapshot, answer: string) => void;
 }
 async function snapshot(client: CdpClient): Promise<ResponseSnapshot> {
   return client.evaluate<ResponseSnapshot>('(' + inspectResponse.toString() + ')()');
@@ -236,7 +238,7 @@ async function snapshot(client: CdpClient): Promise<ResponseSnapshot> {
 async function waitForAnswer(client: CdpClient, baseline: ResponseSnapshot, signal: AbortSignal,
     options: DesktopRequestOptions): Promise<string> {
   const deadline = Date.now() + (options.timeoutMs ?? 300_000);
-  const tracker = new ResponseTracker(baseline.count, baseline.userCount, options.onText ?? (()=>{}), !!options.onText && options.stream !== false);
+  const tracker = new ResponseTracker(baseline.count, baseline.userCount, options.onText ?? (()=>{}), !!options.onText && options.stream !== false, baseline.turnKeys);
   while (Date.now() < deadline) {
     if (signal.aborted) throw Error('Cancelled.');
     const result = tracker.accept(await snapshot(client));
@@ -274,11 +276,14 @@ export async function runChatGptUiPrompt(
       throw new Error('ChatGPT app is in Codex mode. Switch it to ChatGPT mode and try again.');
     }
 
-    if (!startNewChat) throw Error('Desktop requests require a fresh conversation.');
+    if (!startNewChat && !options.plan) throw Error('Desktop requests require verified conversation reuse.');
     const before = await snapshot(client);
     if (before.streaming) throw Error('ChatGPT is already generating a response.');
     const draft = await client.evaluate<boolean>(`Array.from(document.querySelectorAll('.ProseMirror[contenteditable="true"]')).some(el => !!el.getClientRects().length && !!(el.innerText || '').trim())`);
     if (draft) throw Error('ChatGPT has an unsent draft; refusing to replace it.');
+    const modeKey = /work/i.test(mode) ? 'work' : 'chat';
+    const plan = options.plan?.(modeKey,before);
+    if (plan) { prompt = plan.prompt; startNewChat = !plan.reuse; }
     if (startNewChat) {
       const clicked = await client.evaluate<boolean>(`(() => {
         const buttons = Array.from(document.querySelectorAll('button')).filter(b=>!!b.getClientRects().length);
@@ -293,9 +298,15 @@ export async function runChatGptUiPrompt(
       await sleep(900);
     }
 
-    await ensureModelAndEffort(client, modelLabel, options.reasoningLevel);
+    const actualLabel = /work/i.test(mode) ? modelLabel :
+      modelLabel === 'GPT-6.2 Sol' ? 'GPT-6.2' : modelLabel === 'GPT-6 Sol' ? 'GPT-6' : modelLabel;
+    await ensureModelAndEffort(client, actualLabel, options.reasoningLevel);
     const baseline = await snapshot(client);
-    if (baseline.count !== 0 || baseline.userCount !== 0 || baseline.streaming || !baseline.composerReady) throw Error('Could not verify a fresh idle ChatGPT conversation.');
+    if (baseline.streaming || !baseline.composerReady ||
+        (startNewChat && (baseline.count !== 0 || baseline.userCount !== 0)) ||
+        (!startNewChat && (baseline.count!==before.count || baseline.userCount!==before.userCount ||
+          baseline.identity!==before.identity || baseline.text!==before.text ||
+          JSON.stringify(baseline.turnKeys)!==JSON.stringify(before.turnKeys)))) throw Error('Could not verify the expected idle ChatGPT conversation.');
     if (signal.aborted) throw new Error('Cancelled.');
     const focused = await client.evaluate<boolean>(`(() => {
       const candidates = Array.from(document.querySelectorAll('.ProseMirror[contenteditable="true"]')).filter(el=>!!el.getClientRects().length);
@@ -308,7 +319,7 @@ export async function runChatGptUiPrompt(
       const selection = window.getSelection();
       selection.removeAllRanges();
       selection.addRange(range);
-      return true;
+      return document.activeElement === element;
     })()`);
 
     if (!focused) {
@@ -322,12 +333,13 @@ export async function runChatGptUiPrompt(
     const verified = await client.evaluate<boolean>(`(() => {
       const composer = document.activeElement;
       return !!composer && composer.matches('.ProseMirror[contenteditable="true"]') &&
-        (composer.innerText || '').replace(/\\r\\n/g,'\\n').trim() === ${JSON.stringify(prompt.replace(/\r\n/g,'\n').trim())};
+        Array.from(composer.children).every(el=>el.tagName==='P') &&
+        Array.from(composer.children).map(el=>el.textContent || '').join('\\n').replace(/\\r\\n/g,'\\n').trim() === ${JSON.stringify(prompt.replace(/\r\n/g,'\n').trim())};
     })()`);
     if (!verified) throw Error('ChatGPT composer content did not match the requested prompt; not submitted.');
     const sendPoint = await client.evaluate<Point | null>(`(() => {
       const buttons = Array.from(document.querySelectorAll('button')).filter(b=>!!b.getClientRects().length &&
-        /^(Send|Send message|Отправить|Отправить сообщение)$/i.test((b.getAttribute('aria-label') || '').trim()) && !b.disabled);
+        /^(Send|Send message|Отправить|Отправить сообщение)$/i.test((b.getAttribute('aria-label') || '').trim()) && !b.disabled && b.getAttribute('aria-disabled') !== 'true');
       if (buttons.length!==1) return null;
       const r=buttons[0].getBoundingClientRect();
       return {x:r.x+r.width/2,y:r.y+r.height/2};
@@ -338,6 +350,11 @@ export async function runChatGptUiPrompt(
     await clickPoint(client,sendPoint);
     const answer = await waitForAnswer(client, baseline, signal, options);
     submitted = false;
+    if (options.onComplete) {
+      const final = await snapshot(client).catch(()=>undefined);
+      if (final && final.text===answer && final.count===baseline.count+1 && final.turnKeys.length===baseline.turnKeys.length+1 &&
+          baseline.turnKeys.every((key,i)=>final.turnKeys[i]===key) && !final.streaming) options.onComplete(modeKey,final,answer);
+    }
     return answer;
   } finally {
     if (submitted && client && signal.aborted) {

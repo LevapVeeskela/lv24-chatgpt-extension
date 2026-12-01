@@ -16,8 +16,8 @@ export function lastUserText(messages: readonly vscode.LanguageModelChatRequestM
   return '';
 }
 
-export function mapMessages(messages: readonly vscode.LanguageModelChatRequestMessage[]): string {
-  const transcript: TranscriptMessage[] = messages.map(message => {
+export function toTranscript(messages: readonly vscode.LanguageModelChatRequestMessage[]): TranscriptMessage[] {
+  return messages.map(message => {
     if (message.content.some(part => !(part instanceof vscode.LanguageModelTextPart))) {
       throw new Error('This transport supports text only. Attachments and native tool parts are not supported.');
     }
@@ -27,5 +27,8 @@ export function mapMessages(messages: readonly vscode.LanguageModelChatRequestMe
       text: textOf(message)
     };
   });
-  return buildPrompt(transcript);
+}
+
+export function mapMessages(messages: readonly vscode.LanguageModelChatRequestMessage[]): string {
+  return buildPrompt(toTranscript(messages));
 }

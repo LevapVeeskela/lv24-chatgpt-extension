@@ -1,12 +1,13 @@
 import * as vscode from 'vscode';
-import { lastUserText, mapMessages, textOf } from '../message';
-import { isTitleRequest, titleFromRequest } from '../ui/prompt';
+import { lastUserText, toTranscript, textOf } from '../message';
+import { isTitleRequest, titleFromRequest, buildPrompt, type TranscriptMessage } from '../ui/prompt';
 import { errorMessage, log } from '../log';
 import { RequestCoordinator } from './request-coordinator';
 import { SessionManager } from './session-manager';
 
 export interface AgentRequest {
   readonly prompt: string;
+  readonly transcript: readonly TranscriptMessage[];
   readonly signal: AbortSignal;
   readonly previousThreadId?: string;
   emit(text: string): void;
@@ -42,7 +43,8 @@ export class AgentGateway implements vscode.Disposable {
     }
     if (!vscode.workspace.isTrusted) throw new Error('Trust the workspace before sending project context.');
     const route = routeFactory();
-    const prompt = mapMessages(messages);
+    const transcript = toTranscript(messages);
+    const prompt = buildPrompt(transcript);
     const controller = new AbortController();
     this.controllers.add(controller);
     const cancellation = token.onCancellationRequested(() => controller.abort());
@@ -55,7 +57,7 @@ export class AgentGateway implements vscode.Disposable {
         try {
           if (!vscode.workspace.isTrusted) throw new Error('Workspace is no longer trusted.');
           const result = await route.run({
-            prompt, signal, previousThreadId: lease.previousThreadId,
+            prompt, transcript, signal, previousThreadId: lease.previousThreadId,
             emit: text => { if (text && !signal.aborted) progress.report(new vscode.LanguageModelTextPart(text)); }
           });
           if (signal.aborted) throw signal.reason ?? new Error('Cancelled.');

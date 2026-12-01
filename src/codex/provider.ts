@@ -5,6 +5,7 @@ import { FALLBACK_CATALOG, type CodexCatalogModel } from './models';
 import { errorMessage, log } from '../log';
 import { AgentGateway } from '../core/gateway';
 import { desktopModels } from '../core/models';
+import { repositoryPolicy } from '../core/repository-routing';
 import { desktopRoute } from '../core/desktop-route';
 
 function toModelInfo(model: CodexCatalogModel): vscode.LanguageModelChatInformation {
@@ -87,9 +88,12 @@ export class CodexChatProvider implements vscode.LanguageModelChatProvider, vsco
         resource: 'codex-workspace:' + (process.platform === 'win32' ? cwd.toLowerCase() : cwd),
         workspace: folders[0].uri.toString(), transport: useAppServer ? 'codex-app-server' : 'codex-cli', model: model.id,
         async run(request) {
+          const routing = vscode.workspace.getConfiguration('lv24.repository');
+          const policy = routing.get<boolean>('fallbackEnabled',true) ? repositoryPolicy(routing.get<string>('githubRepository','')) : '';
+          const prompt = policy ? policy+'\n\n'+request.prompt : request.prompt;
           if (useAppServer) {
             const result = await runAppServer({
-              binary: findCodexBinary(), cwd, model: model.id, prompt: request.prompt,
+              binary: findCodexBinary(), cwd, model: model.id, prompt,
               signal: request.signal, onText: request.emit,
               onEvent: kind => log('App Server event: ' + kind),
               approveCommand: askApproval ? async (approval, signal) => {
@@ -105,7 +109,7 @@ export class CodexChatProvider implements vscode.LanguageModelChatProvider, vsco
             return result.threadId;
           }
           const result = await runCodex({
-            binary: findCodexBinary(), model: model.id, prompt: request.prompt,
+            binary: findCodexBinary(), model: model.id, prompt,
             cwd, signal: request.signal, onText: request.emit
           });
           return result.threadId;

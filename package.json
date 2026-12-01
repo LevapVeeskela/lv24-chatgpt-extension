@@ -2,7 +2,7 @@
   "name": "lv24-codex-chatgpt",
   "displayName": "ChatGPT (Codex) for Copilot",
   "description": "ChatGPT/Codex providers for VS Code Chat: native Codex mode and a ChatGPT desktop app UI bridge.",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "publisher": "lv24",
   "private": true,
   "license": "UNLICENSED",
@@ -84,7 +84,7 @@
           ],
           "default": "2",
           "scope": "application",
-          "description": "Desktop picker power-slider position (0–3). Current leaves the selected level unchanged. The app determines the meaning of each level."
+          "description": "Desktop picker position (Chat 0–2; Work 0–3). Current leaves selection unchanged. Unsupported levels are rejected."
         },
         "lv24.desktop.stream": {
           "type": "boolean",
@@ -99,6 +99,43 @@
           "default": 300,
           "scope": "application",
           "description": "Maximum time to wait for a completed Desktop Bridge response."
+        },
+        "lv24.desktop.contextBudgets": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 2048,
+            "maximum": 1000000
+          },
+          "scope": "application",
+          "description": "Estimated operational token budgets by model suffix or mode:model (e.g. chat:gpt-6.2). Not official context limits."
+        },
+        "lv24.desktop.rotationThreshold": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 0.9,
+          "default": 0.75,
+          "scope": "application",
+          "description": "Rotate before estimated context use reaches this fraction of the budget, minus reserved response space."
+        },
+        "lv24.desktop.reuseVerifiedChat": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Reuse only the currently visible chat with verified turn keys and matching full host history. Disable for strict isolation; stable Copilot conversation IDs are unavailable."
+        },
+        "lv24.repository.fallbackEnabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Instruct native agents to prefer Desktop Commander and use an authorized GitHub connector if unavailable before writes."
+        },
+        "lv24.repository.githubRepository": {
+          "type": "string",
+          "default": "",
+          "scope": "window",
+          "description": "Exact GitHub owner/repository mapping for the trusted workspace. Leave empty to require confirmation when local access fails."
         }
       }
     }
