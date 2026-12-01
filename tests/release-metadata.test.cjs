@@ -33,5 +33,9 @@ test('localized README files reference current VSIX and exist with agent docs',(
  }
  for(const f of ['AGENTS.md','AGENTS.ru.md','AGENTS.zh-CN.md','llms.txt','CHANGELOG.md'])assert.ok(read(f).trim().length>200);
  assert.equal(JSON.parse(read('package-lock.json')).version,manifest.version);
- assert.equal(manifest.private,true);assert.equal(manifest.license,'UNLICENSED');
+ assert.equal(manifest.private,true);assert.equal(manifest.license,'Apache-2.0');
+ assert.equal(manifest.author.name,'Levap Veeskela');
+ assert.equal(JSON.parse(read('package-lock.json')).packages[''].license,'Apache-2.0');
+ assert.match(read('LICENSE'),/Version 2\.0, January 2004/);
+ assert.match(read('NOTICE'),/Copyright 2026 Levap Veeskela/);
 });

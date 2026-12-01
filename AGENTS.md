@@ -4,7 +4,7 @@
 
 ## Start here
 
-Read package.json, this guide and the relevant source/tests before editing. README.md is the human overview; llms.txt is the discovery index; docs/technical-history-through-0.9.0.md is historical, not current authority. The manifest and implementation are authoritative. This private project is UNLICENSED; do not publish or redistribute it without authorization.
+Read package.json, this guide and the relevant source/tests before editing. README.md is the human overview; llms.txt is the discovery index; docs/technical-history-through-0.9.0.md is historical, not current authority. The manifest and implementation are authoritative. This project is licensed under Apache-2.0; preserve applicable copyright and attribution notices. Original author: Levap Veeskela (LevapVeeskela). The repository is currently private; agents must not change visibility or publish on behalf of the owner without authorization.
 
 ## Architecture map
 

@@ -1,3 +1,5 @@
+> Historical snapshot: licensing and publication restrictions below describe the project before v0.9.2. Current license: Apache-2.0; see root LICENSE and NOTICE.
+
 # ChatGPT (Codex) for Copilot
 
 Private, unofficial VS Code extension exposing two distinct agent transports in

@@ -8,7 +8,7 @@ A private, unofficial VS Code extension that brings native Codex agents and the 
 
 [Releases](https://github.com/LevapVeeskela/lv24-agent-mcp/releases) · [Agent instructions](AGENTS.md) · [Architecture / technical history](docs/technical-history-through-0.9.0.md)
 
-> Personal-use pre-release. Not affiliated with OpenAI, Microsoft or GitHub. This is not a model-only API, free subscription replacement or a way to bypass quotas. Use authorized accounts, tools and applicable service terms. Redistribution and Marketplace publication are not authorized by the current LICENSE.
+> Apache-2.0 pre-release. Not affiliated with OpenAI, Microsoft or GitHub. This is not a model-only API, free subscription replacement or a way to bypass quotas. Use authorized accounts, tools and applicable service terms.
 
 ## Features
 
@@ -30,7 +30,7 @@ Requirements: VS Code 1.146+; trusted local workspace; an authorized, signed-in 
 2. In VS Code run **Extensions: Install from VSIX...**, or:
 
 ```powershell
-code --install-extension .\lv24-codex-chatgpt-0.9.1.vsix --force
+code --install-extension .\lv24-codex-chatgpt-0.9.2.vsix --force
 ```
 
 3. Reload VS Code, open a trusted project, and open **LV24 Agents** in the Activity Bar.
@@ -102,3 +102,11 @@ npm run package
 Source: TypeScript; tests: Node test runner; package: VSCE. Run opt-in live smoke scripts only with authorized accounts; some consume quota. The initial release candidate is not a claim that every integration is production-ready. See [agent instructions](AGENTS.md) for source layout and invariants, [release notes](CHANGELOG.md) for verified results, and [technical history](docs/technical-history-through-0.9.0.md) for previous engineering details.
 
 **For LLMs:** start with [AGENTS.md](AGENTS.md) and [llms.txt](llms.txt); do not rely on marketing text to infer tool permissions or runtime capabilities.
+
+## License and author
+
+Copyright © 2026 **[Levap Veeskela (LevapVeeskela)](https://github.com/LevapVeeskela)**, original author. Licensed under [Apache-2.0](LICENSE). Redistributed copies and derivatives must retain applicable copyright and attribution notices in accordance with section 4; see [NOTICE](NOTICE). The repository remains private for now. The license does not grant rights to third-party services, trademarks or accounts.
+
+## VS Code installation warning
+
+On VS Code 1.148.0, installing the VSIX may emit Node.js DEP0169 (legacy url.parse()). An isolated-profile install with --trace-deprecation confirmed that the warning originates in VS Code’s own cliProcessMain.js gallery metadata lookup, not the extension. Installation of v0.9.2 succeeded (exit code 0). No global warning suppression or VS Code patch is needed; check future VS Code updates for the upstream fix.

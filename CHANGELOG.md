@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.2 — Apache-2.0 licensing
+
+- EN: Adopt standard Apache-2.0, identify Levap Veeskela as original author in NOTICE and manifest, include license and attribution in VSIX.
+- RU: Переход на Apache-2.0 с указанием первоначального автора Levap Veeskela в NOTICE и манифесте.
+- 中文：采用 Apache-2.0，在 NOTICE 与扩展元数据中注明原作者 Levap Veeskela。
+- Verified isolated-profile VSIX installation on VS Code 1.148.0 (exit 0). DEP0169 traced to upstream VS Code CLI gallery metadata lookup; documented in all three READMEs.
+- Repository remains private. Previous release restrictions describe historical versions only. No runtime changes; existing pre-release limitations remain.
+
 ## 0.9.1 — documentation and release candidate
 
 English / Русский / 简体中文

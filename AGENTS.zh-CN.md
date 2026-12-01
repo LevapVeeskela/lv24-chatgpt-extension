@@ -2,7 +2,7 @@
 
 [English](AGENTS.md) · [Русский](AGENTS.ru.md) · [简体中文](AGENTS.zh-CN.md)
 
-修改前阅读 package.json、本指南、相关源代码和测试。README 是用户概览；llms.txt 是索引；docs/technical-history-through-0.9.0.md 是历史资料。实现与清单才是事实来源。项目私有且 UNLICENSED，未经授权不得发布或再分发。
+修改前阅读 package.json、本指南、相关源代码和测试。README 是用户概览；llms.txt 是索引；docs/technical-history-through-0.9.0.md 是历史资料。实现与清单才是事实来源。项目采用 Apache-2.0 许可证；保留适用的版权及署名声明。原作者：Levap Veeskela (LevapVeeskela)。仓库目前为私有，智能体不得未经授权更改可见性或代表所有者发布。
 
 ## 架构索引
 

@@ -4,11 +4,11 @@
 
 [English](README.md) · [Русский](README.ru.md) · **简体中文**
 
-面向个人使用的私有、非官方 VS Code 扩展，将原生 Codex 智能体和 Windows ChatGPT 桌面界面接入 VS Code Chat（包括兼容的 Copilot Chat 模型选择器）。管理传输方式、智能体编排、内部会话轮换及中断任务恢复，而无需重置用户可见的对话。
+目前托管于私有仓库的非官方 VS Code 扩展，将原生 Codex 智能体和 Windows ChatGPT 桌面界面接入 VS Code Chat（包括兼容的 Copilot Chat 模型选择器）。管理传输方式、智能体编排、内部会话轮换及中断任务恢复，而无需重置用户可见的对话。
 
 [发行版本](https://github.com/LevapVeeskela/lv24-agent-mcp/releases) · [智能体指南](AGENTS.zh-CN.md) · [技术历史](docs/technical-history-through-0.9.0.md)
 
-> 个人使用预发行版。与 OpenAI、Microsoft 或 GitHub 无官方关联。这不是通用模型 API，也不是绕过订阅、配额或服务限制的方式。请使用已授权的账户和工具，并遵守相关服务条款。当前许可证不允许再分发或在 Marketplace 发布。
+> Apache-2.0 预发行版。与 OpenAI、Microsoft 或 GitHub 无官方关联。这不是通用模型 API，也不是绕过订阅、配额或服务限制的方式。请使用已授权的账户和工具，并遵守相关服务条款。
 
 ## 功能
 
@@ -30,7 +30,7 @@
 2. 在 VS Code 执行 **Extensions: Install from VSIX...**，或运行：
 
 ```powershell
-code --install-extension .\lv24-codex-chatgpt-0.9.1.vsix --force
+code --install-extension .\lv24-codex-chatgpt-0.9.2.vsix --force
 ```
 
 3. 重新加载 VS Code，打开受信任的项目，并进入 Activity Bar 中的 **LV24 Agents**。
@@ -98,3 +98,11 @@ npm run package
 ```
 
 使用 TypeScript、Node 测试运行器和 VSCE。实时冒烟测试需单独运行并使用授权账户，部分测试消耗配额。预发行版不代表所有集成已达到生产级稳定性。参见 [智能体指南](AGENTS.zh-CN.md)、[llms.txt](llms.txt)、[变更日志](CHANGELOG.md) 和 [技术历史](docs/technical-history-through-0.9.0.md)。
+
+## 许可证与作者
+
+Copyright © 2026 **[Levap Veeskela (LevapVeeskela)](https://github.com/LevapVeeskela)**，项目原作者。采用 [Apache-2.0](LICENSE) 许可证。根据第 4 条，再分发副本或衍生作品时须保留适用的版权和署名声明；参见 [NOTICE](NOTICE)。仓库目前仍为私有。许可证不授予第三方服务、商标或账户的使用权。
+
+## VS Code 安装警告
+
+VS Code 1.148.0 安装 VSIX 时可能产生 Node.js DEP0169（旧版 url.parse()）警告。使用 --trace-deprecation 在隔离配置中安装，确认警告来自 VS Code 自身 cliProcessMain.js 的扩展目录元数据查询，而不是本扩展。v0.9.2 安装成功（退出代码 0）。无需全局屏蔽警告或修改 VS Code 文件；请关注后续 VS Code 更新。

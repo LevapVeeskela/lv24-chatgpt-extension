@@ -1,6 +1,6 @@
 # LV24 Agents
 
-> Private unofficial VS Code Chat provider for native Codex CLI/App Server, Windows ChatGPT Desktop, context rotation, repository MCP routing, task recovery and bounded orchestration. Personal use only; not a model-only API or quota bypass.
+> Private unofficial VS Code Chat provider for native Codex CLI/App Server, Windows ChatGPT Desktop, context rotation, repository MCP routing, task recovery and bounded orchestration. Apache-2.0; original author Levap Veeskela (LevapVeeskela). Preserve applicable attribution in NOTICE. Not a model-only API or quota bypass.
 
 ## Human documentation
 - [English](README.md)
