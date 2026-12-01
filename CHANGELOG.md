@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.6 — Desktop response delivery hardening
+
+- Advisory selected-mode intent; manual mode-choice/dialog notification and same-turn waiting.
+- Bind new turn key, group response blocks by turn, accept explicit completion independently of composer readiness, report delayed renderer text without replay.
+- Desktop/web synchronization failure remains outside the bridge; no direct web fallback. Live confirmation and end-to-end synchronization repair not verified.
+
 ## 0.9.5 — native model controls and mode manager
 
 - Native experimental context-size and reasoning controls for Chat/Work; stable LV24 context-budget command. Presets are operational estimates, not verified upstream limits.

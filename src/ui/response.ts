@@ -5,8 +5,14 @@ export function inspectResponse(): ResponseSnapshot {
   const buttons = Array.from(document.querySelectorAll('button')).filter(visible);
   const label = (el: Element) => (el.getAttribute('aria-label') || el.getAttribute('title') || '').trim();
   const stop = buttons.some(b => /^(Stop|Stop generating|Stop response|Остановить|Остановить генерацию|Остановить ответ)$/i.test(label(b)));
-  const bodies = Array.from(document.querySelectorAll('[data-response-body]')).filter(visible);
-  const body = bodies.at(-1);
+  const turns = Array.from(document.querySelectorAll('[data-turn-key]')).filter(visible);
+  const lastTurn = turns.at(-1);
+  // Count response-bearing turns, not individual blocks (tool messages can split a response).
+  const rawBodies = Array.from(document.querySelectorAll('[data-response-body]')).filter(visible);
+  const outerBodies=rawBodies.filter(b=>!rawBodies.some(other=>other!==b&&other.contains(b)));
+  const groups=turns.length?turns.map(t=>outerBodies.filter(b=>t.contains(b))).filter(g=>g.length):outerBodies.map(b=>[b]);
+  const bodies=lastTurn?outerBodies.filter(b=>lastTurn.contains(b)):outerBodies.slice(-1);
+  const body=bodies.at(-1);
   const composer = Array.from(document.querySelectorAll('.ProseMirror[contenteditable="true"]')).filter(visible);
   const send = buttons.some(b => /^(Send|Send message|Отправить|Отправить сообщение|Start voice conversation|Начать голосовой разговор|Start voice mode)$/i.test(label(b)));
   const render = (node: Node, depth = 0): string => {
@@ -63,15 +69,16 @@ export function inspectResponse(): ResponseSnapshot {
     return value;
   };
   // Do not use global "response ready" text; only current visible response and controls.
-  const text = body ? render(body).trim() : '';
+  const text = bodies.map(b=>render(b).trim()).filter(Boolean).join('\n\n');
   const completedAction = buttons.some(b => /^(Copy|Copy response|Копировать|Копировать ответ)$/i.test(label(b)) &&
     !!body && !!b.closest('[data-message-author-role="assistant"], [data-message-id], [data-response-body]') &&
     b.closest('[data-message-author-role="assistant"], [data-message-id], [data-response-body]')?.contains(body));
-  const turns = Array.from(document.querySelectorAll('[data-turn-key]')).filter(visible);
   const turnKeys = turns.map(t=>t.getAttribute('data-turn-key') || '');
-  const lastTurn = turns.at(-1);
-  const complete = !!lastTurn?.querySelector('[data-talvt-turn-state="complete"]') && !!body && lastTurn.contains(body);
-  return { count:bodies.length, text, streaming:stop, composerReady:composer.length===1 && send, completedAction:completedAction || complete,
+  const turnState=lastTurn?.matches('[data-talvt-turn-state]')?lastTurn:lastTurn?.querySelector('[data-talvt-turn-state]');
+  const status=turnState?.getAttribute('data-talvt-turn-state');
+  const complete=status==='complete' && !!body && !!lastTurn?.contains(body);
+  const pending=status==='in_progress';
+  return { count:groups.length, text, streaming:stop||pending, composerReady:composer.length===1 && send, completedAction:completedAction || complete, turnComplete:complete,
     identity: location.href, turnKeys, userCount:turns.length || document.querySelectorAll('[data-message-author-role="user"]').length };
 }
 export interface ResponseSnapshot {
@@ -80,6 +87,7 @@ export interface ResponseSnapshot {
   streaming: boolean;
   composerReady: boolean;
   completedAction: boolean;
+  turnComplete?:boolean;
   identity: string;
   userCount: number;
   turnKeys: string[];
@@ -93,12 +101,23 @@ export class ResponseTracker {
   private stable = 0;
   private sawStreaming = false;
   private responseIdentity?: string;
+  private responseTurnKey?:string;
   constructor(private readonly startCount: number, private readonly baselineUsers: number,
-              private readonly emit: (text: string) => void, private readonly streaming = true, private readonly baselineKeys: readonly string[] = []) {}
-  accept(state: ResponseSnapshot): string | undefined {
+              private readonly emit: (text: string) => void, private readonly streaming = true, private readonly baselineKeys: readonly string[] = [], private readonly requireTurnKey=false) {}
+  validate(state:ResponseSnapshot):void {
     if (this.baselineKeys.length && !this.baselineKeys.every((key,i)=>state.turnKeys?.[i]===key)) throw Error('ChatGPT conversation changed during the request.');
     if (state.count < this.startCount || state.count > this.startCount+1 ||
         state.userCount > this.baselineUsers+1) throw Error('ChatGPT conversation changed during the request.');
+    const keys=state.turnKeys??[];
+    if(keys.length>this.baselineKeys.length+1||keys.some(k=>!k)||new Set(keys).size!==keys.length)throw Error('ChatGPT conversation changed during the request.');
+    const newKey=keys.length===this.baselineKeys.length+1?keys.at(-1):undefined;
+    if(this.responseTurnKey&&newKey!==this.responseTurnKey)throw Error('ChatGPT conversation changed during the request.');
+    if(newKey){this.responseTurnKey=newKey;this.responseIdentity??=state.identity;}
+    if(this.responseIdentity&&this.responseIdentity!==state.identity)throw Error('ChatGPT conversation changed during the request.');
+    if(this.requireTurnKey&&state.count>this.startCount&&!newKey)throw Error('New Desktop response cannot be tied to the submitted turn.');
+  }
+  accept(state: ResponseSnapshot): string | undefined {
+    this.validate(state);
     if (state.streaming) this.sawStreaming = true;
     if (state.count <= this.startCount || !state.text) return;
     if (this.responseIdentity && this.responseIdentity !== state.identity) throw Error('ChatGPT conversation changed during the request.');
@@ -116,7 +135,7 @@ export class ResponseTracker {
       }
     }
     this.last = state.text;
-    if (!state.streaming && state.composerReady && (this.sawStreaming || state.completedAction) && this.stable >= 3) {
+    if (!state.streaming && (state.turnComplete || state.composerReady && (this.sawStreaming || state.completedAction)) && this.stable >= 3) {
       if (this.streaming && state.text.length > this.emitted.length) this.emit(state.text.slice(this.emitted.length));
       this.emitted = state.text;
       return state.text;

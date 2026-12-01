@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { promisify } from 'node:util';
 import { CdpClient, getChatGptTarget } from './cdp';
 import { normalizePickerModels, type DesktopMode, type DesktopCatalog } from './catalog';
+import { inspectManualAction,type ManualAction } from './manual-action';
 import { DesktopModeManager, inferPickerMode, parseScreenMode, type ModeOptions, type PickerEvidence } from './mode-manager';
 import { inspectResponse, ResponseTracker, type ResponseSnapshot } from './response';
 
@@ -325,6 +326,8 @@ export interface DesktopRequestOptions extends ModeOptions {
   readonly timeoutMs?: number;
   readonly stream?: boolean;
   readonly onText?: (text: string) => void;
+  readonly onUserAction?: (kind:ManualAction) => void;
+  readonly onStalled?:()=>void;
   readonly plan?: (mode: string, state: ResponseSnapshot) => {prompt:string;reuse:boolean};
   readonly onComplete?: (mode: string, state: ResponseSnapshot, answer: string) => void;
 }
@@ -335,17 +338,33 @@ async function snapshot(client: CdpClient): Promise<ResponseSnapshot> {
 async function waitForAnswer(client: CdpClient, baseline: ResponseSnapshot, signal: AbortSignal,
     options: DesktopRequestOptions): Promise<string> {
   const deadline = Date.now() + (options.timeoutMs ?? 300_000);
-  const tracker = new ResponseTracker(baseline.count, baseline.userCount, options.onText ?? (()=>{}), !!options.onText && options.stream !== false, baseline.turnKeys);
+  const tracker = new ResponseTracker(baseline.count, baseline.userCount, options.onText ?? (()=>{}), !!options.onText && options.stream !== false, baseline.turnKeys,true);
+  const notified=new Set<ManualAction>();
+  let waiting:ManualAction|undefined;
+  let lastProgress=Date.now(),lastText='',stalled=false;
   while (Date.now() < deadline) {
     if (signal.aborted) throw Error('Cancelled.');
-    const result = tracker.accept(await snapshot(client));
+    const state=await snapshot(client);
+    tracker.validate(state);
+    const action=await client.evaluate<ManualAction|undefined>('('+inspectManualAction.toString()+')('+String(state.turnKeys.length===baseline.turnKeys.length+1)+')');
+    if(action==='mode-choice'||action==='dialog'){
+      waiting=action;
+      if(!notified.has(action)){notified.add(action);options.onUserAction?.(action);}
+      // Do not confirm, resend or switch modes while the service requires a decision.
+      lastProgress=Date.now();await sleep(750);continue;
+    }
+    waiting=undefined;
+    if(state.text!==lastText){lastText=state.text;lastProgress=Date.now();}
+    if(!stalled&&Date.now()-lastProgress>=45000){stalled=true;options.onStalled?.();}
+    const result = tracker.accept(state);
     if (result !== undefined) {
       if (options.onText && options.stream === false) options.onText(result);
       return result;
     }
     await sleep(750);
   }
-  throw Error('ChatGPT answer did not complete before the timeout.');
+  if(waiting)throw Error('ChatGPT is waiting for manual confirmation. Review the existing conversation; no request was replayed.');
+  throw Error('ChatGPT Desktop did not deliver a verified completed response before the timeout. If the web chat has an answer, check synchronization in the existing conversation. No request was replayed.');
 }
 
 export async function runChatGptUiPrompt(

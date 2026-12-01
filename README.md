@@ -30,7 +30,7 @@ Requirements: VS Code 1.146+; trusted local workspace; an authorized, signed-in 
 2. In VS Code run **Extensions: Install from VSIX...**, or:
 
 ```powershell
-code --install-extension .\lv24-codex-chatgpt-0.9.5.vsix --force
+code --install-extension .\lv24-codex-chatgpt-0.9.6.vsix --force
 ```
 
 3. Reload VS Code, open a trusted project, and open **LV24 Agents** in the Activity Bar.
@@ -127,3 +127,7 @@ The o200k_base tokenizer estimates normal text with a safety margin, with a cons
 Mode Manager: lv24.desktop.autoDetectMode and lv24.desktop.autoSwitchMode default to true. lv24.desktop.autoNavigateHome is opt-in because navigation from an unknown screen cannot guarantee absence of hidden activity. A recognizable live model picker can identify Chat/Work without the mode switcher. Exact visible mode choices and an idle screen are required; a return control is never treated as proof of mode change. No generic Back/history navigation, no automatic switching during catalog discovery. Live ChatGPT–Codex–ChatGPT round trip was verified on the top-level mode selector. Work was not offered by the tested menu; navigation inside a task without the selector is not yet live verified. Codex App Server remains independent.
 
 Opt-in navigation smoke, no generation: node scripts/smoke-mode-manager.cjs --codex-roundtrip (requires idle Desktop).
+
+## Chat mode preference and response delivery (0.9.6)
+
+Desktop requests explicitly state the selected Chat/Work preference. This is advisory; service confirmations and tool approvals remain manual. Recognizable mode-choice controls in the submitted turn or visible dialogs cause a VS Code warning; the extension waits for the same turn within the configured timeout. No automatic confirmation or replay. The collector binds the new turn key, groups response blocks by turn and accepts an explicitly completed turn even if composer controls remain unavailable. After 45 seconds without new text it warns about possible delay (including normal thinking). If the web answer is complete but Desktop still reports in_progress, check synchronization in the existing conversation. The bridge does not read the web conversation. Copilot history may be compacted; the current text request is preserved apart from documented metadata normalization. Non-text attachment parts are unsupported; file references are not file contents.

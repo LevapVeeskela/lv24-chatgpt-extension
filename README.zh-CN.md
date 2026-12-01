@@ -30,7 +30,7 @@
 2. 在 VS Code 执行 **Extensions: Install from VSIX...**，或运行：
 
 ```powershell
-code --install-extension .\lv24-codex-chatgpt-0.9.5.vsix --force
+code --install-extension .\lv24-codex-chatgpt-0.9.6.vsix --force
 ```
 
 3. 重新加载 VS Code，打开受信任的项目，并进入 Activity Bar 中的 **LV24 Agents**。
@@ -123,3 +123,7 @@ VS Code 1.148.0 安装 VSIX 时可能产生 Node.js DEP0169（旧版 url.parse()
 Mode Manager：autoDetectMode 和 autoSwitchMode 默认开启。autoNavigateHome 需主动启用，因为未知界面无法保证没有隐藏任务。缺少切换器时通过可识别实时模型菜单确定 Chat/Work。仅在空闲界面选择准确可见的模式项，返回操作并不代表模式切换成功。不使用通用返回/历史导航，刷新目录不会切换模式。已通过顶部模式菜单验证 ChatGPT–Codex–ChatGPT 往返；测试菜单未提供 Work，尚未验证缺少切换器的任务界面。Codex App Server 独立运行。
 
 不生成回答的可选诊断：node scripts/smoke-mode-manager.cjs --codex-roundtrip（桌面须空闲）。
+
+## Chat 模式偏好与响应交付（0.9.6）
+
+Desktop 请求明确声明 Chat/Work 偏好，而非操作授权。服务确认和工具审批仍须手动执行。检测到新轮次的明确模式选择控件或可见对话框时，VS Code 发出提示，并在配置超时内等待同一轮次。不自动确认或重发。收集器绑定新轮次标识，合并响应块，并在输入框不可用时接受明确完成的轮次。45 秒无新文本时提示可能延迟（包括正常思考）。若网页已完成而 Desktop 仍为 in_progress，请检查现有会话同步。桥接不读取网页会话。旧历史可压缩；当前文本除元数据规范化外保持完整。不支持非文本附件；文件引用不是文件内容。

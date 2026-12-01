@@ -2,7 +2,7 @@
   "name": "lv24-codex-chatgpt",
   "displayName": "%extension.name%",
   "description": "%extension.description%",
-  "version": "0.9.5",
+  "version": "0.9.6",
   "publisher": "lv24",
   "private": true,
   "license": "Apache-2.0",
