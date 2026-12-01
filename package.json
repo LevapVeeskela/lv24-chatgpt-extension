@@ -1,0 +1,60 @@
+{
+  "name": "lv24-codex-chatgpt",
+  "displayName": "ChatGPT (Codex) for Copilot",
+  "description": "ChatGPT/Codex providers for VS Code Chat: native Codex mode and a ChatGPT desktop app UI bridge.",
+  "version": "0.2.5",
+  "publisher": "lv24",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.146.0"
+  },
+  "categories": [
+    "AI",
+    "Chat"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "languageModelChatProviders": [
+      {
+        "vendor": "lv24-codex-chatgpt",
+        "displayName": "ChatGPT (Codex)"
+      },
+      {
+        "vendor": "lv24-chatgpt-ui",
+        "displayName": "ChatGPT (UI bridge)"
+      }
+    ],
+    "commands": [
+      {
+        "command": "lv24-codex-chatgpt.signIn",
+        "title": "Sign in to Codex",
+        "category": "ChatGPT (Codex)"
+      },
+      {
+        "command": "lv24-codex-chatgpt.refreshModels",
+        "title": "Refresh Models",
+        "category": "ChatGPT (Codex)"
+      },
+      {
+        "command": "lv24-chatgpt-ui.restartApp",
+        "title": "Restart ChatGPT app with UI bridge",
+        "category": "ChatGPT (UI bridge)"
+      }
+    ]
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "watch": "tsc -w -p .",
+    "package": "vsce package --allow-missing-repository"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/vscode": "^1.146.0",
+    "@vscode/vsce": "^3.9.0",
+    "typescript": "^5.9.0"
+  }
+}
