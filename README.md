@@ -30,7 +30,7 @@ Requirements: VS Code 1.146+; trusted local workspace; an authorized, signed-in 
 2. In VS Code run **Extensions: Install from VSIX...**, or:
 
 ```powershell
-code --install-extension .\lv24-codex-chatgpt-0.9.3.vsix --force
+code --install-extension .\lv24-codex-chatgpt-0.9.4.vsix --force
 ```
 
 3. Reload VS Code, open a trusted project, and open **LV24 Agents** in the Activity Bar.
@@ -113,4 +113,6 @@ On VS Code 1.148.0, installing the VSIX may emit Node.js DEP0169 (legacy url.par
 
 ## Model catalogs (0.9.3)
 
-The four providers are separate: ChatGPT (normal Desktop), ChatGPT Work (Work Desktop), Codex (dynamic CLI or App Server catalog), and LV24 Orchestrator (Analysis/Implementation). Desktop reads the actual idle model picker, including availability notices; it does not send a prompt, switch modes or list disabled items. Open each Desktop mode manually at least once and run **LV24: Refresh Models** to discover its catalog. The other mode retains the last verified snapshot, marked last detected; an undiscovered mode has no models. Every new Desktop selection checks the exact mode and model before sending. Old hidden aliases can still be routed where safe; if your old selection is unavailable, select the new provider. Chat and Work have independent reasoning settings (inherit/current/positions 0–2 or 0–3 respectively) and mode:model context budgets. Codex catalogs come from the selected transport; App Server model/list does not supply context size, so its advertised token budgets are estimates. No static fallback catalog is advertised on a fresh failure.
+The four providers are separate: ChatGPT (normal Desktop), ChatGPT Work (Work Desktop), Codex (dynamic CLI or App Server catalog), and LV24 Orchestrator (Analysis/Implementation). Desktop reads the actual idle model picker, including availability notices; it does not send a prompt, switch modes or list disabled items. Open each Desktop mode manually at least once and run **LV24: Refresh Models** to discover its catalog. The other mode retains the last verified snapshot, marked last detected; an undiscovered mode shows previously observed labels marked unverified. Every new Desktop selection checks the exact mode and model before sending. Old hidden aliases can still be routed where safe; if your old selection is unavailable, select the new provider. Chat and Work have independent reasoning settings (inherit/current/positions 0–2 or 0–3 respectively) and mode:model context budgets. Codex catalogs come from the selected transport; App Server model/list does not supply context size, so its advertised token budgets are estimates. No static fallback catalog is advertised on a fresh failure.
+
+If live discovery fails, cached labels remain visible; on a clean install the previously observed baseline is shown as unverified. No availability is implied. A successful live catalog replaces the baseline, including model removals. Refresh Models reports discovery failure instead of implying success.

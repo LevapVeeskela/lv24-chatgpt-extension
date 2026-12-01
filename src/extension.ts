@@ -48,7 +48,9 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('lv24-codex-chatgpt.refreshModels', async () => {
       if(vscode.workspace.isTrusted)await catalog.refresh(true);
       codexProvider.refresh();uiProvider.refresh();workProvider.refresh();
-      void vscode.window.showInformationMessage('LV24: model list refresh requested. Switch Desktop modes manually to discover each catalog.');
+      const mode=catalog.activeMode();
+      if(mode)void vscode.window.showInformationMessage('LV24: '+mode+' catalog verified. Switch Desktop modes manually to discover the other catalog.');
+      else void vscode.window.showWarningMessage('LV24: Desktop model discovery unavailable. Showing previously known or cached labels. Open ChatGPT or Work, close menus and drafts, check the bridge, then refresh.');
     })
   );
 

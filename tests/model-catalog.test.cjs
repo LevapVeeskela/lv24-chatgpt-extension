@@ -66,3 +66,64 @@ test('four manifest vendors, old extension identity and new canonical repository
  assert.equal(m.contributes.configuration.properties['lv24.desktop.chatReasoningLevel'].enum.includes('3'),false);
  assert.equal(m.contributes.configuration.properties['lv24.desktop.workReasoningLevel'].enum.includes('3'),true);
 });
+
+
+test('cold-start model menus remain populated when Desktop discovery is unavailable',async()=>{
+ const store=storage();const catalog=new DesktopCatalogStore(store,async()=>{throw Error('Desktop mode unavailable');});
+ assert.deepEqual(catalog.view('chat').models.map(m=>m.label),['GPT-6.2','GPT-6','GPT-5.6 Sol']);
+ assert.equal(catalog.view('work').models.length,10);
+ assert.equal(catalog.view('chat').source,'baseline');
+ await catalog.refresh(true);
+ assert.equal(catalog.view('chat').source,'baseline');
+ assert.equal(catalog.get('chat'),undefined);
+ assert.equal(store.get('lv24.desktop.catalog.chat'),undefined);
+});
+test('live catalog replaces baseline instead of merging removed or disabled models',async()=>{
+ const store=storage();let available=true;
+ const c=new DesktopCatalogStore(store,async()=>{
+  if(!available)throw Error('offline');
+  return {...make('chat',['GPT-6.2','GPT-5.6 Sol']),models:[{label:'GPT-6.2',notice:'',disabled:false},{label:'GPT-5.6 Sol',notice:'Retired',disabled:true}]};
+ });
+ await c.refresh(true);
+ assert.equal(c.view('chat').source,'verified');
+ assert.deepEqual(c.view('chat').models.filter(m=>!m.disabled).map(m=>m.label),['GPT-6.2']);
+ assert.equal(c.view('work').source,'baseline');
+ available=false;await c.refresh(true);
+ assert.equal(c.view('chat').source,'cached');
+ assert.deepEqual(c.view('chat').models.filter(m=>!m.disabled).map(m=>m.label),['GPT-6.2']);
+ const restarted=new DesktopCatalogStore(store,async()=>{throw Error('offline')});
+ assert.equal(restarted.view('chat').source,'cached');
+ assert.deepEqual(restarted.view('chat').models.filter(m=>!m.disabled).map(m=>m.label),['GPT-6.2']);
+});
+test('provider returns separated models immediately even with pending discovery',async()=>{
+ const Module=require('node:module'),original=Module._load;
+ const vscode={EventEmitter:class{event=()=>{};fire(){}dispose(){}},workspace:{isTrusted:true,getConfiguration:()=>({get:(_key,fallback)=>fallback})}};
+ Module._load=function(id,...args){
+  if(id==='vscode')return vscode;
+  if(id==='../core/gateway')return {};
+  if(id==='../core/desktop-route')return {desktopRoute:(model,label,mode)=>({model,label,mode})};
+  return original.call(this,id,...args);
+ };
+ let Provider;
+ try{Provider=require('../out/ui/provider').ChatGptUiProvider;}finally{Module._load=original;}
+ let resolve;const catalog=new DesktopCatalogStore(storage(),()=>new Promise(r=>resolve=r));
+ let routed;
+ const gateway={respond:async(_m,_t,_p,route)=>{routed=route();}};
+ const chat=new Provider(gateway,catalog,'chat'),work=new Provider(gateway,catalog,'work');
+ const token={isCancellationRequested:false};
+ try{
+  const models=await chat.provideLanguageModelChatInformation({},token);
+  const workModels=await work.provideLanguageModelChatInformation({},token);
+  assert.deepEqual(models.map(m=>m.name),['GPT-6.2','GPT-6','GPT-5.6 Sol']);
+  assert.equal(workModels.length,10);
+  assert.ok(models.every(m=>m.detail.includes('not verified')));
+  assert.ok(models.every(m=>m.id.startsWith('chatgpt-web-')));
+  assert.ok(workModels.every(m=>m.id.startsWith('chatgpt-work-')));
+  await chat.provideLanguageModelChatResponse(models[0],[],{},undefined,token);
+  assert.deepEqual(routed,{model:'chatgpt-web-gpt-6.2',label:'GPT-6.2',mode:'chat'});
+  resolve(make('chat',['GPT-6.2']));
+  await catalog.refresh();
+  assert.equal((await chat.provideLanguageModelChatInformation({},token)).length,1);
+  await assert.rejects(chat.provideLanguageModelChatResponse(models[1],[],{},undefined,token),/no longer/);
+ }finally{chat.dispose();work.dispose();}
+});

@@ -1,6 +1,6 @@
 import type * as vscode from 'vscode';
 import { inspectDesktopCatalog } from '../ui/app';
-import { validateCatalog,type DesktopCatalog,type DesktopMode } from '../ui/catalog';
+import { baselineModels,validateCatalog,type CatalogView,type DesktopCatalog,type DesktopMode } from '../ui/catalog';
 export class DesktopCatalogStore {
  private readonly snapshots=new Map<DesktopMode,DesktopCatalog>();
  private pending?:Promise<void>;
@@ -14,6 +14,11 @@ export class DesktopCatalogStore {
   }
  }
  get(mode:DesktopMode){return this.snapshots.get(mode);}
+ view(mode:DesktopMode):CatalogView{
+  const c=this.get(mode);
+  return c?{models:c.models,source:this.active===mode?'verified':'cached',checkedAt:c.checkedAt}:{models:baselineModels(mode),source:'baseline'};
+ }
+ activeMode(){return this.active;}
  isActive(mode:DesktopMode){return this.active===mode;}
  subscribe(fn:()=>void){this.listeners.add(fn);return()=>this.listeners.delete(fn);}
  refresh(force=false):Promise<void>{

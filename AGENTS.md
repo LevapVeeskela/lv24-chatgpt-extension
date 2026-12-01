@@ -47,3 +47,5 @@ No regression in existing transports, cancellation and isolated contexts. New be
 ## Model catalog invariants (0.9.3)
 
 Four vendors are registered: existing Codex and ChatGPT vendor IDs, plus Work and Orchestrator. Do not advertise legacy aliases twice. Desktop catalog snapshots contain only picker labels, notices and timestamps; cache separately per mode. Never switch the Desktop mode automatically or inspect a busy/draft composer. Revalidate exact mode/model before submission. CLI and App Server catalogs must follow the selected transport; no fabricated static fallback. Hidden legacy routes are compatibility only.
+
+Desktop may advertise previously observed baseline labels only when no verified snapshot exists, with explicit unverified metadata. Never treat the baseline as successful discovery; verified catalogs override it entirely.

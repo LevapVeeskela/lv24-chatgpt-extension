@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.4 — Desktop catalog visibility hotfix
+
+- EN: Keep ChatGPT and Work visible on first install or discovery failure using explicitly unverified previously observed labels. Verified snapshots override the baseline; no prompt is submitted without exact mode and model checks. Picker discovery no longer blocks catalog enumeration.
+- RU: Исправлено исчезновение моделей ChatGPT и Work при недоступности обнаружения. Доступность проверяется до отправки.
+- 中文：修复首次安装或发现失败时桌面模型消失的问题；发送前验证模式和模型。
+
 ## 0.9.3 — separated model providers
 
 - EN: Separate ChatGPT, ChatGPT Work, Codex and LV24 Orchestrator catalogs; live Desktop picker discovery and per-mode cache; exact mode checks; selected-transport Codex discovery and separate reasoning settings.

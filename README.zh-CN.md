@@ -30,7 +30,7 @@
 2. 在 VS Code 执行 **Extensions: Install from VSIX...**，或运行：
 
 ```powershell
-code --install-extension .\lv24-codex-chatgpt-0.9.3.vsix --force
+code --install-extension .\lv24-codex-chatgpt-0.9.4.vsix --force
 ```
 
 3. 重新加载 VS Code，打开受信任的项目，并进入 Activity Bar 中的 **LV24 Agents**。
@@ -109,4 +109,6 @@ VS Code 1.148.0 安装 VSIX 时可能产生 Node.js DEP0169（旧版 url.parse()
 
 ## 模型目录（0.9.3）
 
-四个独立提供者：ChatGPT（普通桌面模式）、ChatGPT Work、Codex（动态 CLI/App Server 目录）与 LV24 Orchestrator（Analysis/Implementation）。Desktop 读取空闲状态下真实的模型选择菜单及可用性通知，不发送请求、不切换模式，也不显示禁用项。请手动打开每种桌面模式至少一次，并执行 **LV24: Refresh Models**。另一模式保留最近一次验证的目录并标记为 last detected；未发现的模式不会显示模型。提交前核对准确的模式和模型。旧隐藏别名仅在安全时继续可用；若旧选择不可用，请重新选择提供者。Chat 与 Work 分别设置推理档位（inherit/current/0–2 或 0–3）和 mode:model 上下文预算。Codex 目录来自所选传输；App Server model/list 不提供上下文长度，因此预算为估算值。首次发现失败时不显示静态备用目录。
+四个独立提供者：ChatGPT（普通桌面模式）、ChatGPT Work、Codex（动态 CLI/App Server 目录）与 LV24 Orchestrator（Analysis/Implementation）。Desktop 读取空闲状态下真实的模型选择菜单及可用性通知，不发送请求、不切换模式，也不显示禁用项。请手动打开每种桌面模式至少一次，并执行 **LV24: Refresh Models**。另一模式保留最近一次验证的目录并标记为 last detected；未发现的模式显示以前观察到的模型，并标记为未验证。提交前核对准确的模式和模型。旧隐藏别名仅在安全时继续可用；若旧选择不可用，请重新选择提供者。Chat 与 Work 分别设置推理档位（inherit/current/0–2 或 0–3）和 mode:model 上下文预算。Codex 目录来自所选传输；App Server model/list 不提供上下文长度，因此预算为估算值。首次发现失败时不显示静态备用目录。
+
+实时发现失败时保留缓存；首次安装显示以前观察到的模型，但不保证可用。成功发现后替换初始目录，包括删除已移除的模型。Refresh Models 会报告发现失败。

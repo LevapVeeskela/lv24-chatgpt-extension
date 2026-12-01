@@ -36,3 +36,10 @@ export function validateCatalog(value:unknown,mode:DesktopMode):DesktopCatalog|u
  }
  return c;
 }
+
+export interface CatalogView { models:PickerModel[]; source:"verified"|"cached"|"baseline"; checkedAt?:number }
+/** Previously observed labels, not a claim of present account entitlement. */
+export function baselineModels(mode:DesktopMode):PickerModel[]{
+ const labels=mode==="chat"?["GPT-6.2","GPT-6","GPT-5.6 Sol"]:["GPT-6.2 Astra","GPT-6.2 Sol","GPT-6.1 Sol","GPT-6.1 Terra","GPT-6 Astra","GPT-6 Sol","GPT-6 Luna","GPT-5.6 Sol","GPT-5.6 Terra","GPT-5.6 Luna"];
+ return labels.map(label=>({label,notice:label==="GPT-5.6 Sol"&&mode==="chat"?"Previously announced retirement: December 23; verify in Desktop.":"",disabled:false}));
+}
