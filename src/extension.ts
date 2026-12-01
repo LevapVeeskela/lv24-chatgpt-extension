@@ -4,12 +4,16 @@ import { ChatGptUiProvider } from './ui/provider';
 import { restartChatGptApp, isBridgeReady } from './ui/app';
 import { log } from './log';
 import { AgentGateway } from './core/gateway';
+import { TaskJournal } from './core/task-journal';
+import { registerMemoryCommands } from './core/workspace-memory';
 
 const CODEX_VENDOR = 'lv24-codex-chatgpt';
 const UI_VENDOR = 'lv24-chatgpt-ui';
 
 export function activate(context: vscode.ExtensionContext): void {
-  const gateway = new AgentGateway();
+  const journal = new TaskJournal(context.workspaceState);
+  const gateway = new AgentGateway(journal);
+  registerMemoryCommands(context,journal);
   const codexProvider = new CodexChatProvider(gateway);
   const uiProvider = new ChatGptUiProvider(gateway);
   context.subscriptions.push(gateway, codexProvider, uiProvider);

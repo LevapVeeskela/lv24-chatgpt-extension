@@ -92,7 +92,7 @@ export class CodexChatProvider implements vscode.LanguageModelChatProvider, vsco
         async run(request) {
           const routing = vscode.workspace.getConfiguration('lv24.repository');
           const policy = routing.get<boolean>('fallbackEnabled',true) ? repositoryPolicy(routing.get<string>('githubRepository','')) : '';
-          const prompt = policy ? policy+'\n\n'+request.prompt : request.prompt;
+          const prompt = [policy,request.memoryContext??'',request.prompt].filter(Boolean).join('\n\n');
           if (useAppServer) {
             const result = await runAppServer({
               binary: findCodexBinary(), cwd, model: model.id, prompt,

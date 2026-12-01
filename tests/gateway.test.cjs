@@ -69,3 +69,24 @@ test('gateway dispose aborts running work and suppresses late output',async()=>{
   const a=g.respond(messages('a'),token(),progress(out),()=>route(async r=>{req=r;await gate.promise;r.emit('late');}));
   g.dispose();assert.equal(req.signal.aborted,true);gate.resolve();await a;assert.deepEqual(out,[]);
 });
+
+
+test('gateway journals before execution and marks uncertain failures without saving prompt',async()=>{
+  const {TaskJournal}=require('../out/core/task-journal');
+  const map=new Map();
+  const store={keys:()=>[...map.keys()],get:k=>map.get(k),update:async(k,v)=>v===undefined?map.delete(k):map.set(k,v)};
+  const journal=new TaskJournal(store);
+  const old=vscode.workspace;
+  vscode.workspace={isTrusted:true,workspaceFolders:[{uri:{scheme:'test',toString:()=> 'repo'}}],getConfiguration:()=>({get:(key,fallback)=>fallback})};
+  const g=new AgentGateway(journal);
+  try{
+    await g.respond(messages('private prompt'),token(),progress(),()=>route(async req=>{
+      assert.equal(journal.records('repo')[0].status,'running');
+      assert.equal(req.memoryContext,'');
+    }));
+    await assert.rejects(g.respond(messages('private prompt'),token(),progress(),()=>route(async()=>{throw Error('failed');})),/failed/);
+    assert.equal(journal.records('repo').filter(r=>r.status==='completed').length,1);
+    assert.equal(journal.recoverable('repo').length,1);
+    assert.ok(!JSON.stringify([...map]).includes('private prompt'));
+  }finally{g.dispose();vscode.workspace=old;}
+});

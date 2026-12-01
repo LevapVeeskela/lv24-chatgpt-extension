@@ -2,7 +2,7 @@
   "name": "lv24-codex-chatgpt",
   "displayName": "ChatGPT (Codex) for Copilot",
   "description": "ChatGPT/Codex providers for VS Code Chat: native Codex mode and a ChatGPT desktop app UI bridge.",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "publisher": "lv24",
   "private": true,
   "license": "UNLICENSED",
@@ -48,6 +48,26 @@
         "command": "lv24-chatgpt-ui.checkConnection",
         "title": "Check Desktop Bridge Connection",
         "category": "ChatGPT (UI bridge)"
+      },
+      {
+        "command": "lv24.memory.editCheckpoint",
+        "title": "Edit Project Checkpoint",
+        "category": "LV24"
+      },
+      {
+        "command": "lv24.memory.recovery",
+        "title": "Review Unresolved Tasks",
+        "category": "LV24"
+      },
+      {
+        "command": "lv24.memory.clear",
+        "title": "Clear Workspace Memory",
+        "category": "LV24"
+      },
+      {
+        "command": "lv24.memory.history",
+        "title": "Review Task Journal",
+        "category": "LV24"
       }
     ],
     "configuration": {
@@ -148,6 +168,18 @@
           "default": "",
           "scope": "window",
           "description": "Optional Remote Desktop Commander device ID for repository preflight. Set if multiple computers are connected."
+        },
+        "lv24.memory.journalEnabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Store local workspace task lifecycle metadata and Git checkpoints. No raw prompts or responses."
+        },
+        "lv24.memory.includeCheckpoint": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Include the manually maintained workspace checkpoint in agent prompts. Off by default; review notes before enabling."
         }
       }
     }

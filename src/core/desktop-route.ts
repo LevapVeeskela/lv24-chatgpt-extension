@@ -22,7 +22,7 @@ export function desktopRoute(model: string, label: string): AgentRoute {
       const threshold = config.get<number>('rotationThreshold',0.75);
       const reuse = config.get<boolean>('reuseVerifiedChat',true);
       const routing = vscode.workspace.getConfiguration('lv24.repository');
-      const policy = routing.get<boolean>('fallbackEnabled',true) ? repositoryPolicy(routing.get<string>('githubRepository','')) : '';
+      const policy = [routing.get<boolean>('fallbackEnabled',true) ? repositoryPolicy(routing.get<string>('githubRepository','')) : '',request.memoryContext??''].filter(Boolean).join('\n\n');
       let plan: ContextPlan | undefined;
       let scope = '';
       let committed = false;

@@ -25,7 +25,7 @@ preserved. Title requests are handled locally.
 ## Conversation isolation
 
 The current stable provider interface does not expose a reliable conversation
-identifier. Version 0.6.0 keeps Codex requests isolated. Desktop can reuse only the currently visible verified chat or open a new one with a bounded host transcript. It deliberately
+identifier. Version 0.7.0 keeps Codex requests isolated. Desktop can reuse only the currently visible verified chat or open a new one with a bounded host transcript. It deliberately
 does not infer session identity from a first message, and it never retries
 agent actions automatically after failure. This trades extra context tokens
 and new desktop conversations for isolation. Native agent state not present
@@ -229,7 +229,48 @@ turn; the third consumes one short generation. On the tested Windows
 installation, the live router verified the Remote Desktop Commander branch
 and commit, and a read-only generation through the same App Server thread
 succeeded. GitHub tools were discovered; live GitHub failover for this project
-remains unverified because the project has no GitHub remote.
+was subsequently validated using the private project repository and a diagnostic\nGitHub-only route. This proves read access and matching HEAD, not an actual write\nfailover. The real connector returns repository_full_name and branch names;\nfetch_commit resolves the verified branch to its HEAD SHA.
+
+## Persistent task journal and project checkpoint (0.7.0)
+
+The shared gateway records metadata in VS Code workspaceState before dispatch
+and stores a transport outcome and available Git branch/HEAD/dirty checkpoint
+after dispatch. This applies to both Codex and Desktop. A crash leaves a
+running record; failure or cancellation leaves an uncertain record. Neither
+is automatically replayed. A completed transport response is not evidence
+that every requested change or test succeeded.
+
+    "lv24.memory.journalEnabled": true,
+    "lv24.memory.includeCheckpoint": false
+
+Commands (Command Palette):
+- LV24: Review Task Journal — inspect recorded outcomes and Git checkpoints.
+- LV24: Review Unresolved Tasks — inspect uncertain or interrupted operations;
+  acknowledge only after manually reconciling repository and tool state.
+- LV24: Edit Project Checkpoint — maintain a user-reviewed note (up to 4000
+  characters) containing architecture decisions, verified test results, changed
+  files, remaining tasks or other relevant project context.
+- LV24: Clear Workspace Memory — explicitly delete this workspace's records
+  and checkpoint.
+
+The journal does not retain raw prompts, responses, credentials, diffs or
+tool output. It retains the latest 50 completed records plus unresolved
+records, which are never pruned automatically. Metadata and notes are local
+workspace storage, not an encrypted vault, not synced by this extension,
+and not committed to Git. Do not store secrets in checkpoint notes. When
+includeCheckpoint is explicitly enabled, the reviewed note is sent as
+historical context to the selected model and counted in Desktop's context
+budget. Changing the note invalidates the Desktop reuse scope. The current
+request remains intact.
+
+Recovery is manual: verify the current repository, tool side effects and
+test results, then continue with a new user request. The journal does not
+capture hidden native agent state or automatically synthesize semantic
+memory, changed-file lists or test results. VS Code workspaceState persistence
+and multi-window coordination are host-dependent; an apparently interrupted
+record may still be active in another window. Do not acknowledge it until
+reconciled. Unit tests simulate persisted storage and gateway lifecycle;
+a full VS Code restart/extension-host E2E test is not yet performed.
 
 ## Known limitations
 

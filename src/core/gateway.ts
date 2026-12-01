@@ -4,9 +4,12 @@ import { isTitleRequest, titleFromRequest, buildPrompt, type TranscriptMessage }
 import { errorMessage, log } from '../log';
 import { RequestCoordinator } from './request-coordinator';
 import { SessionManager } from './session-manager';
+import { TaskJournal, memoryContext, type TaskLease } from './task-journal';
+import { gitCheckpoint, workspaceIdentity } from './workspace-memory';
 
 export interface AgentRequest {
   readonly prompt: string;
+  readonly memoryContext?: string;
   readonly transcript: readonly TranscriptMessage[];
   readonly signal: AbortSignal;
   readonly previousThreadId?: string;
@@ -26,6 +29,7 @@ export class AgentGateway implements vscode.Disposable {
   private readonly sessions = new SessionManager();
   private readonly controllers = new Set<AbortController>();
   private disposed = false;
+  constructor(private readonly journal?: TaskJournal) {}
 
   async respond(
     messages: readonly vscode.LanguageModelChatRequestMessage[],
@@ -54,17 +58,38 @@ export class AgentGateway implements vscode.Disposable {
         // Stable provider API exposes no conversation ID. Stay stateless rather
         // than guessing from prompt text or using modelOptions as identity.
         const lease = this.sessions.begin(route);
+        let task:TaskLease|undefined;
+        let successful=false;
         try {
           if (!vscode.workspace.isTrusted) throw new Error('Workspace is no longer trusted.');
+          const memoryConfig = this.journal && vscode.workspace.workspaceFolders?.length
+            ? vscode.workspace.getConfiguration('lv24.memory') : undefined;
+          const scope = memoryConfig ? workspaceIdentity() : '';
+          if (memoryConfig?.get<boolean>('journalEnabled',true) && this.journal) {
+            const before = await gitCheckpoint(signal);
+            signal.throwIfAborted();
+            task = await this.journal.begin({...route,workspace:scope},before);
+          }
+          const checkpoint = memoryConfig?.get<boolean>('includeCheckpoint',false) && this.journal
+            ? memoryContext(this.journal.note(scope)) : '';
+          signal.throwIfAborted();
           const result = await route.run({
-            prompt, transcript, signal, previousThreadId: lease.previousThreadId,
+            prompt, transcript, memoryContext:checkpoint, signal, previousThreadId: lease.previousThreadId,
             emit: text => { if (text && !signal.aborted) progress.report(new vscode.LanguageModelTextPart(text)); }
           });
           if (signal.aborted) throw signal.reason ?? new Error('Cancelled.');
           if (result) lease.commit(result); else lease.invalidate();
+          successful=true;
         } catch (error) {
           lease.invalidate();
           throw error;
+        } finally {
+          if(task) {
+            try{
+              const after = await gitCheckpoint(AbortSignal.timeout(8000)).catch(()=>undefined);
+              await task.finish(successful?'completed':'uncertain',after);
+            }catch{log('Task journal finalization failed; recovery state may remain unresolved.');}
+          }
         }
       });
     } catch (error) {
