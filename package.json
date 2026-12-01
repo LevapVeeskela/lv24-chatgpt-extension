@@ -2,7 +2,7 @@
   "name": "lv24-codex-chatgpt",
   "displayName": "ChatGPT (Codex) for Copilot",
   "description": "ChatGPT/Codex providers for VS Code Chat: native Codex mode and a ChatGPT desktop app UI bridge.",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "publisher": "lv24",
   "private": true,
   "license": "UNLICENSED",
@@ -136,6 +136,18 @@
           "default": "",
           "scope": "window",
           "description": "Exact GitHub owner/repository mapping for the trusted workspace. Leave empty to require confirmation when local access fails."
+        },
+        "lv24.repository.preflightEnabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "App Server only: discover MCP tools and perform read-only repository identity checks before submitting the turn. No automatic write or retry."
+        },
+        "lv24.repository.desktopDeviceId": {
+          "type": "string",
+          "default": "",
+          "scope": "window",
+          "description": "Optional Remote Desktop Commander device ID for repository preflight. Set if multiple computers are connected."
         }
       }
     }

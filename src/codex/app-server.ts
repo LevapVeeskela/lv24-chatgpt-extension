@@ -1,5 +1,7 @@
 import * as path from 'node:path';
 import { StdioRpc, object, type RpcObject } from './rpc';
+import { FailoverManager } from '../core/failover-manager';
+import type { RpcReader } from '../core/mcp-capabilities';
 
 export interface AppServerOptions {
   binary: string;
@@ -11,6 +13,7 @@ export interface AppServerOptions {
   onEvent?(kind: string): void;
   readOnly?: boolean;
   timeoutMs?: number;
+  preparePrompt?(rpc: RpcReader, threadId: string, guard: FailoverManager, signal: AbortSignal): Promise<string>;
   approveCommand?(request: {command: string; cwd: string; reason: string}, signal: AbortSignal): Promise<boolean>;
 }
 
@@ -38,6 +41,7 @@ export async function runAppServer(options: AppServerOptions): Promise<{threadId
   let threadId = '';
   let turnId = '';
   let submitted = false;
+  const failover = new FailoverManager();
   let finished = false;
   let interruptSent = false;
   let serverInterrupted = false;
@@ -150,7 +154,7 @@ export async function runAppServer(options: AppServerOptions): Promise<{threadId
     return object(result);
   };
   try {
-    await request('initialize', {clientInfo:{name:'lv24-agent-mcp',version:'0.4.1'}});
+    await request('initialize', {clientInfo:{name:'lv24-agent-mcp',version:'0.6.0'}});
     rpc.notify('initialized');
     if (options.signal.aborted) throw Error('Cancelled.');
     const start = await request('thread/start', {
@@ -170,10 +174,17 @@ export async function runAppServer(options: AppServerOptions): Promise<{threadId
     if (start.model !== options.model) throw Error('App Server did not confirm requested model.');
     if (options.signal.aborted) throw Error('Cancelled.');
     if (finished) throw Error('App Server stopped before submission.');
+    const prompt = options.preparePrompt ? await Promise.race([
+      options.preparePrompt(rpc,threadId,failover,options.signal),
+      completion.then(state=>{throw state.error??Error('App Server stopped during preflight.');})
+    ]) : options.prompt;
+    if (options.signal.aborted) throw Error('Cancelled.');
+    if (finished) throw Error('App Server stopped before submission.');
+    failover.submit();
     submitted = true;
     // Completion can arrive before the response to turn/start. Observe both.
     const startTurn = rpc.request('turn/start', {
-      threadId, input:[{type:'text',text:options.prompt,text_elements:[]}]
+      threadId, input:[{type:'text',text:prompt,text_elements:[]}]
     }).then(result => {
       const turn = object(object(result).turn);
       if (typeof turn.id !== 'string' || (turnId && turnId !== turn.id)) throw Error('Invalid turn/start result.');
@@ -192,8 +203,10 @@ export async function runAppServer(options: AppServerOptions): Promise<{threadId
       throw Error('Cancelled.');
     }
     if (outcome.status !== 'completed') throw outcome.error ?? Error('App Server turn failed.');
+    failover.finish();
     return {threadId};
   } finally {
+    if (submitted) failover.uncertain();
     clearTimeout(deadline);
     if (cancelTimer) clearTimeout(cancelTimer);
     options.signal.removeEventListener('abort', cancel);

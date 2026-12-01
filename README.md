@@ -25,7 +25,7 @@ preserved. Title requests are handled locally.
 ## Conversation isolation
 
 The current stable provider interface does not expose a reliable conversation
-identifier. Version 0.5.1 keeps Codex requests isolated. Desktop can reuse only the currently visible verified chat or open a new one with a bounded host transcript. It deliberately
+identifier. Version 0.6.0 keeps Codex requests isolated. Desktop can reuse only the currently visible verified chat or open a new one with a bounded host transcript. It deliberately
 does not infer session identity from a first message, and it never retries
 agent actions automatically after failure. This trades extra context tokens
 and new desktop conversations for isolation. Native agent state not present
@@ -135,7 +135,7 @@ desktop response only if the submitted user message can be identified;
 otherwise it cancels locally. Manual interaction and multiple extension
 hosts remain outside the bridge's isolation guarantees.
 
-## Context rotation and repository fallback (0.5.1)
+## Context rotation and repository fallback
 
 Desktop estimates input and output tokens using UTF-8 byte length / 2 plus
 fixed overhead, not an official tokenizer or actual server context usage.
@@ -155,8 +155,10 @@ model, mode, reasoning configuration, last assistant response and visible DOM
 turn keys. A mismatch, lost state, host history truncation or exceeded budget
 opens a fresh Desktop chat before submission. Only the latest user request
 is sent on a verified continuation. A fresh chat receives recent history and
-the first task if it fits; older entries may be omitted or represented by\nliteral, marked excerpts with an explicit omission count.
-The current request is never truncated. No synthetic summaries are presented
+the first task if it fits; older entries may be omitted or represented by
+literal, marked excerpts with an explicit omission count.
+Version 0.6.0 groups adjacent user and assistant exchanges when packing
+history and uses Unicode-safe literal excerpts. The current request is never truncated. No synthetic summaries are presented
 as facts. Copilot's visible transcript is not reset. The stable VS Code API
 does not expose a conversation ID; indistinguishable identical transcripts
 remain a limitation. Disable reuse for strict isolation. Native tool state
@@ -175,9 +177,59 @@ unavailable before any writes. If either connection or mapping is missing,
 ask the user to connect the appropriate integration and publish the repository
 if necessary. No automatic publishing, credential access, or replay after
 uncertain writes is allowed. GitHub may only provide read access in ChatGPT;
-use an authorized write-capable Codex workflow for edits. This is an agent
-instruction, not a deterministic connector implementation or an installation
-mechanism. Plugins must be available and authorized in each active runtime.
+use an authorized write-capable Codex workflow for edits. For CLI and Desktop UI this remains an agent instruction. Plugins must be
+available and authorized in each active runtime.
+
+## Agent Platform: App Server repository preflight (0.6.0)
+
+The App Server transport now discovers its actual MCP catalog in the same
+thread before submitting the task. It handles pagination, authentication and
+connection states, validates required tool arguments, and refuses ambiguous
+tool registrations. It does not log raw tool payloads or authentication data.
+
+    "lv24.codex.transport": "app-server",
+    "lv24.repository.fallbackEnabled": true,
+    "lv24.repository.preflightEnabled": true,
+    "lv24.repository.githubRepository": "owner/repo",
+    "lv24.repository.desktopDeviceId": ""
+
+The repository mapping can be left empty to infer a supported github.com
+origin. An explicit mapping must not conflict with the local origin.
+If multiple computers are connected, configure the intended device ID.
+Preflight uses only read-only MCP operations:
+
+1. Inspect the local Git root, current branch, HEAD and dirty status.
+2. Discover the native MCP catalog, including tools aggregated in codex_apps.
+3. Prefer Remote Desktop Commander; verify the expected loose Git HEAD and
+   branch ref on the same device.
+4. Otherwise check the exact mapped GitHub repository and branch HEAD. Reject
+   GitHub fallback when local changes are uncommitted or remote HEAD differs.
+5. If verification is inconclusive, report an unverified route and instruct
+   the agent to ask for any missing repository access before remote changes.
+
+Packed refs and linked worktrees may prevent the Desktop identity probe; no
+identity is fabricated. Matching Git refs do not prove equality of dirty
+working trees. GitHub repository/branch verification does not establish write
+permission. The router selects and describes a verified route, but does not
+intercept or enforce every tool invocation made by the native agent. The
+Failover Manager disallows preflight switching after submission, and the
+extension never resubmits an already-started task. It does not automate
+publishing, installation, merging or approval of MCP write operations.
+CLI and Desktop UI still use agent instructions rather than direct preflight.
+Disable preflight if the extra connection checks are undesirable.
+
+Live diagnostics (use an absolute path to the installed Codex executable):
+
+    node scripts/probe-mcp-inventory.cjs "C:\path\to\codex.exe"
+    node scripts/smoke-repository-router.cjs "C:\path\to\codex.exe"
+    node scripts/smoke-app-server-routing.cjs "C:\path\to\codex.exe"
+
+The first two perform discovery and read-only checks without a generation
+turn; the third consumes one short generation. On the tested Windows
+installation, the live router verified the Remote Desktop Commander branch
+and commit, and a read-only generation through the same App Server thread
+succeeded. GitHub tools were discovered; live GitHub failover for this project
+remains unverified because the project has no GitHub remote.
 
 ## Known limitations
 

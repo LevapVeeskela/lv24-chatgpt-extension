@@ -6,6 +6,8 @@ import { errorMessage, log } from '../log';
 import { AgentGateway } from '../core/gateway';
 import { desktopModels } from '../core/models';
 import { repositoryPolicy } from '../core/repository-routing';
+import { readRepository } from '../core/repository-state';
+import { routeRepository, routeInstruction } from '../core/repository-router';
 import { desktopRoute } from '../core/desktop-route';
 
 function toModelInfo(model: CodexCatalogModel): vscode.LanguageModelChatInformation {
@@ -95,6 +97,14 @@ export class CodexChatProvider implements vscode.LanguageModelChatProvider, vsco
             const result = await runAppServer({
               binary: findCodexBinary(), cwd, model: model.id, prompt,
               signal: request.signal, onText: request.emit,
+              preparePrompt: routing.get<boolean>('fallbackEnabled',true) && routing.get<boolean>('preflightEnabled',true)
+                ? async (rpc,threadId,guard,signal) => {
+                  const repo = await readRepository(cwd,routing.get<string>('githubRepository',''),signal);
+                  const device = routing.get<string>('desktopDeviceId','').trim();
+                  const route = await routeRepository(rpc,threadId,repo,signal,guard,device || undefined);
+                  log('Repository preflight: '+route.kind+' — '+route.reason);
+                  return routeInstruction(route)+'\n\n'+prompt;
+                } : undefined,
               onEvent: kind => log('App Server event: ' + kind),
               approveCommand: askApproval ? async (approval, signal) => {
                 if (signal.aborted || !vscode.workspace.isTrusted) return false;

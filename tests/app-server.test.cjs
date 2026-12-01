@@ -160,3 +160,24 @@ test('local cancellation is not reported as confirmed when server completes norm
   await assert.rejects(runAppServer(opts({signal:c.signal,onEvent:x=>events.push(x)})),/Cancelled/);
   assert.deepEqual(events,['interrupt-unconfirmed']);
 });
+
+
+test('preflight runs in the actual thread before one task submission',async()=>{
+ let guard;
+ scenario=(p,r)=>{
+   if(r.method==='mcpServerStatus/list'){assert.equal(r.params.threadId,'thread-1');p.reply(r,{data:[],nextCursor:null});}
+   if(r.method==='turn/start'){assert.equal(r.params.input[0].text,'verified prompt');assert.equal(guard.canFailover,false);started(p,r);complete(p);}
+ };
+ await runAppServer(opts({preparePrompt:async(rpc,threadId,g)=>{guard=g;assert.equal(g.canFailover,true);
+   await rpc.request('mcpServerStatus/list',{threadId});g.select('desktop');return 'verified prompt';}}));
+ assert.deepEqual(peer.sent.filter(r=>r.method==='turn/start').length,1);
+ assert.ok(peer.sent.findIndex(r=>r.method==='mcpServerStatus/list')<peer.sent.findIndex(r=>r.method==='turn/start'));
+});
+test('preflight failure or cancellation cannot submit a turn',async()=>{
+ for(const cancel of [false,true]){
+   const c=new AbortController();
+   scenario=()=>{};
+   await assert.rejects(runAppServer(opts({signal:c.signal,preparePrompt:async()=>{if(cancel)c.abort();throw Error('probe stopped');}})));
+   assert.ok(!peer.sent.some(r=>r.method==='turn/start'));
+ }
+});
