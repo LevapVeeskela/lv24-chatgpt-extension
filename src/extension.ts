@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { CodexChatProvider } from './codex/provider';
 import { ChatGptUiProvider } from './ui/provider';
-import { restartChatGptApp } from './ui/app';
+import { restartChatGptApp, isBridgeReady } from './ui/app';
 import { log } from './log';
 import { AgentGateway } from './core/gateway';
 
@@ -54,6 +54,11 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     })
   );
+
+  context.subscriptions.push(vscode.commands.registerCommand('lv24-chatgpt-ui.checkConnection', async () => {
+    const ready = await isBridgeReady();
+    void vscode.window.showInformationMessage(ready ? 'ChatGPT Desktop: local debugging target is available.' : 'ChatGPT Desktop: expected local debugging target is unavailable.');
+  }));
 
   log('ChatGPT (Codex) and ChatGPT (UI bridge) providers registered.');
 }

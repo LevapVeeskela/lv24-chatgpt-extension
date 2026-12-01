@@ -56,8 +56,13 @@ test('gateway rejects unsupported data parts rather than silently dropping them'
 test('desktop aliases retain old IDs and share labels',()=>{
   const normal=desktopModels(), legacy=desktopModels(true);
   assert.deepEqual(normal.map(m=>m.label),legacy.map(m=>m.label));
-  assert.deepEqual(normal.map(m=>m.id),['chatgpt-web-gpt-6.2','chatgpt-web-gpt-6','chatgpt-web-gpt-5.6-sol']);
-  assert.deepEqual(legacy.map(m=>m.id),['ui-gpt-6.2','ui-gpt-6','ui-gpt-5.6-sol']);
+  assert.equal(normal.length,10);
+  for (const suffix of ['gpt-6.2','gpt-6','gpt-5.6-sol']) {
+    assert.ok(normal.some(m=>m.id==='chatgpt-web-'+suffix));
+    assert.ok(legacy.some(m=>m.id==='ui-'+suffix));
+  }
+  assert.equal(normal.find(m=>m.id==='chatgpt-web-gpt-6.2').label,'GPT-6.2 Sol');
+  assert.equal(normal.find(m=>m.id==='chatgpt-web-gpt-6').label,'GPT-6 Sol');
 });
 test('gateway dispose aborts running work and suppresses late output',async()=>{
   const g=new AgentGateway();const gate=deferred();const out=[];let req;

@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
 import { CdpClient, getChatGptTarget } from './cdp';
+import { inspectResponse, ResponseTracker, type ResponseSnapshot } from './response';
 
 const execFileAsync = promisify(execFile);
 const DEBUG_PORT = 9222;
@@ -103,12 +104,6 @@ export async function restartChatGptApp(): Promise<void> {
   }
 }
 
-interface AssistantState {
-  readonly count: number;
-  readonly text: string;
-  readonly streaming: boolean;
-  readonly ready: boolean;
-}
 
 interface Point {
   readonly x: number;
@@ -171,154 +166,95 @@ async function openModelPicker(client: CdpClient): Promise<void> {
   throw new Error('ChatGPT model picker did not open.');
 }
 
-async function setReasoningHigh(client: CdpClient): Promise<void> {
-  const slider = await client.evaluate<{ point: Point; value: string } | null>(`(() => {
+export type ReasoningLevel = 'current' | 0 | 1 | 2 | 3;
+async function setReasoning(client: CdpClient, level: ReasoningLevel): Promise<void> {
+  if (level === 'current') return;
+  const slider = await client.evaluate<{ points: Point[]; value: number; min: number; max: number } | null>(`(() => {
     const root = document.querySelector('[data-model-picker-power-slider]');
-    if (!root) return null;
-    const track = root.querySelector('[data-orientation="horizontal"]') || root;
-    const rect = track.getBoundingClientRect();
-    const thumb = root.querySelector('[role="slider"]');
-    return {
-      point: { x: rect.right - 10, y: rect.top + rect.height / 2 },
-      value: thumb ? (thumb.getAttribute('aria-valuenow') || '') : ''
-    };
+    const thumb = root?.querySelector('[role="slider"]');
+    if (!root || !thumb) return null;
+    const points = Array.from(root.querySelectorAll('[class*="TickRail"] > span')).map(el => {
+      const rect = el.getBoundingClientRect();
+      return { x:rect.x+rect.width/2,y:rect.y+rect.height/2 };
+    });
+    return {points, value:Number(thumb.getAttribute('aria-valuenow')), min:Number(thumb.getAttribute('aria-valuemin')), max:Number(thumb.getAttribute('aria-valuemax'))};
   })()`);
-
-  if (!slider) {
-    throw new Error('ChatGPT reasoning slider was not found.');
+  if (!slider || slider.min !== 0 || slider.max !== 3 || slider.points.length !== 4) {
+    throw Error('ChatGPT reasoning slider has an unsupported layout.');
   }
-
-  if (slider.value === '2') {
-    return;
+  if (slider.value !== level) {
+    await clickPoint(client, slider.points[level]);
+    await sleep(400);
   }
-
-  await clickPoint(client, slider.point);
-  await sleep(400);
-
-  const value = await client.evaluate<string>(`(() => {
-    const root = document.querySelector('[data-model-picker-power-slider]');
-    const thumb = root ? root.querySelector('[role="slider"]') : null;
-    return thumb ? (thumb.getAttribute('aria-valuenow') || '') : '';
-  })()`);
-
-  if (value !== '2') {
-    throw new Error(`Could not set ChatGPT reasoning effort to High (value=${value || 'unknown'}).`);
-  }
+  const actual = await client.evaluate<number>(`Number(document.querySelector('[data-model-picker-power-slider] [role="slider"]')?.getAttribute('aria-valuenow'))`);
+  if (actual !== level) throw Error('ChatGPT reasoning slider did not confirm level ' + level + '.');
 }
 
 async function selectModel(client: CdpClient, label: string): Promise<void> {
   const clicked = await client.evaluate<boolean>(`(() => {
     const menu = Array.from(document.querySelectorAll('[role="menu"]')).find(candidate =>
-      /GPT-6\\.2|GPT-6|GPT-5\\.6 Sol/i.test(candidate.innerText || '')
-    );
-    if (!menu) return false;
-    const options = Array.from(menu.querySelectorAll('[role="menuitemradio"]'));
-    const option = options.find(candidate => {
+      !!candidate.getClientRects().length && !!candidate.querySelector('[data-model-picker-power-slider]'));
+    const options = Array.from((menu || document).querySelectorAll('[role="menuitemradio"]')).filter(el => !!el.getClientRects().length);
+    const matches = options.filter(candidate => {
       const title = (candidate.innerText || '').trim().split('\\n')[0].trim();
       return title === ${JSON.stringify(label)} || (candidate.getAttribute('aria-label') || '').trim() === ${JSON.stringify(label)};
     });
-    if (!option) return false;
-    option.scrollIntoView({ block: 'nearest' });
+    if (matches.length !== 1) return false;
+    const option = matches[0];
+    option.scrollIntoView({block:'nearest'});
     option.click();
     return true;
   })()`);
-
-  if (!clicked) {
-    throw new Error(`ChatGPT model "${label}" was not found in the model picker.`);
-  }
-
-  await sleep(800);
+  if (!clicked) throw Error('ChatGPT model "' + label + '" was not uniquely found in the picker.');
+  await sleep(500);
 }
 
-export async function ensureModelAndEffort(client: CdpClient, label: string): Promise<void> {
+export async function ensureModelAndEffort(client: CdpClient, label: string, level: ReasoningLevel = 2): Promise<void> {
   await openModelPicker(client);
-  await setReasoningHigh(client);
-  await selectModel(client, label);
+  try {
+    await selectModel(client,label);
+    await openModelPicker(client);
+    await setReasoning(client,level);
+    const confirmed = await client.evaluate<boolean>(`Array.from(document.querySelectorAll('[role="menuitemradio"][aria-checked="true"]')).some(el =>
+      !!el.getClientRects().length && (el.innerText || '').trim().split('\\n')[0].trim() === ${JSON.stringify(label)})`);
+    if (!confirmed) throw Error('ChatGPT model selection could not be verified.');
+  } finally {
+    await pressEscape(client);
+  }
 }
 
-async function waitForAnswer(client: CdpClient, startCount: number, signal: AbortSignal): Promise<string> {
-  const deadline = Date.now() + 5 * 60_000;
-  let lastText = '';
-  let stablePolls = 0;
+export interface DesktopRequestOptions {
+  readonly reasoningLevel?: ReasoningLevel;
+  readonly timeoutMs?: number;
+  readonly stream?: boolean;
+  readonly onText?: (text: string) => void;
+}
+async function snapshot(client: CdpClient): Promise<ResponseSnapshot> {
+  return client.evaluate<ResponseSnapshot>('(' + inspectResponse.toString() + ')()');
+}
 
+async function waitForAnswer(client: CdpClient, baseline: ResponseSnapshot, signal: AbortSignal,
+    options: DesktopRequestOptions): Promise<string> {
+  const deadline = Date.now() + (options.timeoutMs ?? 300_000);
+  const tracker = new ResponseTracker(baseline.count, baseline.userCount, options.onText ?? (()=>{}), !!options.onText && options.stream !== false);
   while (Date.now() < deadline) {
-    if (signal.aborted) {
-      throw new Error('Cancelled.');
+    if (signal.aborted) throw Error('Cancelled.');
+    const result = tracker.accept(await snapshot(client));
+    if (result !== undefined) {
+      if (options.onText && options.stream === false) options.onText(result);
+      return result;
     }
-
-    let state: AssistantState;
-    try {
-      state = await client.evaluate<AssistantState>(`(() => {
-        const bodies = Array.from(document.querySelectorAll('[data-response-body]'));
-        const last = bodies[bodies.length - 1];
-        const stop = Array.from(document.querySelectorAll('button')).some(button => {
-          const label = (button.getAttribute('aria-label') || '') + ' ' + (button.innerText || '');
-          return /останов|stop/i.test(label);
-        });
-        return {
-          count: bodies.length,
-          text: last ? (() => {
-            const render = node => {
-              if (node.nodeType === 3) return node.textContent || '';
-              if (node.nodeType !== 1) return '';
-              const tag = node.tagName.toLowerCase();
-              if (['button', 'svg', 'script', 'style'].includes(tag)) return '';
-              const children = () => Array.from(node.childNodes).map(render).join('');
-              if (tag === 'pre') {
-                const code = node.querySelector('code');
-                const text = (code || node).innerText || '';
-                const fence = String.fromCharCode(96).repeat(Math.max(3, ...Array.from(text.matchAll(/\\x60+/g), m => m[0].length + 1)));
-                return '\\n\\n' + fence + '\\n' + text + '\\n' + fence + '\\n\\n';
-              }
-              if (tag === 'table') {
-                const rows = Array.from(node.querySelectorAll('tr')).map(row => Array.from(row.querySelectorAll('th,td')).map(cell => render(cell).trim().replace(/\\|/g, '\\\\|').replace(/\\s*\\n\\s*/g, ' ')));
-                if (!rows.length) return '';
-                const line = row => '| ' + row.join(' | ') + ' |';
-                return '\\n\\n' + [line(rows[0]), line(rows[0].map(() => '---')), ...rows.slice(1).map(line)].join('\\n') + '\\n\\n';
-              }
-              const value = children();
-              if (tag === 'br') return '\\n';
-              if (tag === 'strong' || tag === 'b') return '**' + value + '**';
-              if (tag === 'em' || tag === 'i') return '*' + value + '*';
-              if (/^h[1-6]$/.test(tag)) return '\\n\\n' + '#'.repeat(Number(tag[1])) + ' ' + value + '\\n\\n';
-              if (tag === 'li') return '\\n- ' + value.trim();
-              if (['p', 'ul', 'ol', 'blockquote'].includes(tag)) return '\\n\\n' + value.trim() + '\\n\\n';
-              return value;
-            };
-            return render(last).trim();
-          })() : '',
-          streaming: stop,
-          ready: /Ответ готов|Response ready/i.test(document.body.innerText || '')
-        };
-      })()`);
-    } catch (error) {
-      throw error;
-    }
-
-    if (state.count > startCount && state.text.length > 0) {
-      if (state.text === lastText) {
-        stablePolls += 1;
-      } else {
-        lastText = state.text;
-        stablePolls = 0;
-      }
-
-      if (!state.streaming && stablePolls >= 4) {
-        return state.text.trim();
-      }
-    }
-
-    await sleep(1_000);
+    await sleep(750);
   }
-
-  throw new Error('ChatGPT answer did not complete before the timeout.');
+  throw Error('ChatGPT answer did not complete before the timeout.');
 }
 
 export async function runChatGptUiPrompt(
   prompt: string,
   modelLabel: string,
   signal: AbortSignal,
-  startNewChat = true
+  startNewChat = true,
+  options: DesktopRequestOptions = {}
 ): Promise<string> {
   if (signal.aborted) throw new Error('Cancelled.');
   if (bridgeBusy) throw new Error('Another ChatGPT UI request is in progress.');
@@ -338,9 +274,14 @@ export async function runChatGptUiPrompt(
       throw new Error('ChatGPT app is in Codex mode. Switch it to ChatGPT mode and try again.');
     }
 
+    if (!startNewChat) throw Error('Desktop requests require a fresh conversation.');
+    const before = await snapshot(client);
+    if (before.streaming) throw Error('ChatGPT is already generating a response.');
+    const draft = await client.evaluate<boolean>(`Array.from(document.querySelectorAll('.ProseMirror[contenteditable="true"]')).some(el => !!el.getClientRects().length && !!(el.innerText || '').trim())`);
+    if (draft) throw Error('ChatGPT has an unsent draft; refusing to replace it.');
     if (startNewChat) {
       const clicked = await client.evaluate<boolean>(`(() => {
-        const buttons = Array.from(document.querySelectorAll('button'));
+        const buttons = Array.from(document.querySelectorAll('button')).filter(b=>!!b.getClientRects().length);
         const button = buttons.find(candidate =>
           /^(Новый чат|New chat)$/i.test((candidate.getAttribute('aria-label') || '').trim()) ||
           (/^(Новый чат|New chat)$/i.test((candidate.innerText || '').trim()) && !candidate.closest('[role="menu"]')));
@@ -352,19 +293,13 @@ export async function runChatGptUiPrompt(
       await sleep(900);
     }
 
-    await ensureModelAndEffort(client, modelLabel);
-
-    const startCount = await client.evaluate<number>(
-      `document.querySelectorAll('[data-response-body]').length`
-    );
-
-    if (startNewChat && startCount !== 0) throw new Error('Could not verify an empty new chat.');
+    await ensureModelAndEffort(client, modelLabel, options.reasoningLevel);
+    const baseline = await snapshot(client);
+    if (baseline.count !== 0 || baseline.userCount !== 0 || baseline.streaming || !baseline.composerReady) throw Error('Could not verify a fresh idle ChatGPT conversation.');
     if (signal.aborted) throw new Error('Cancelled.');
     const focused = await client.evaluate<boolean>(`(() => {
-      const element =
-        document.querySelector('[contenteditable="true"][aria-label="Спросить ChatGPT"]') ||
-        document.querySelector('.ProseMirror') ||
-        document.querySelector('[contenteditable="true"]');
+      const candidates = Array.from(document.querySelectorAll('.ProseMirror[contenteditable="true"]')).filter(el=>!!el.getClientRects().length);
+      const element = candidates.length === 1 ? candidates[0] : null;
       if (!element || (element.innerText || '').trim()) return false;
       element.focus();
       const range = document.createRange();
@@ -384,29 +319,36 @@ export async function runChatGptUiPrompt(
     await client.send('Input.insertText', { text: prompt });
     await sleep(400);
     if (signal.aborted) throw new Error('Cancelled.');
+    const verified = await client.evaluate<boolean>(`(() => {
+      const composer = document.activeElement;
+      return !!composer && composer.matches('.ProseMirror[contenteditable="true"]') &&
+        (composer.innerText || '').replace(/\\r\\n/g,'\\n').trim() === ${JSON.stringify(prompt.replace(/\r\n/g,'\n').trim())};
+    })()`);
+    if (!verified) throw Error('ChatGPT composer content did not match the requested prompt; not submitted.');
+    const sendPoint = await client.evaluate<Point | null>(`(() => {
+      const buttons = Array.from(document.querySelectorAll('button')).filter(b=>!!b.getClientRects().length &&
+        /^(Send|Send message|Отправить|Отправить сообщение)$/i.test((b.getAttribute('aria-label') || '').trim()) && !b.disabled);
+      if (buttons.length!==1) return null;
+      const r=buttons[0].getBoundingClientRect();
+      return {x:r.x+r.width/2,y:r.y+r.height/2};
+    })()`);
+    if (!sendPoint) throw Error('ChatGPT send button is unavailable or disabled. Check that ChatGPT Work is ready and a project is selected if required. The prompt was not submitted.');
+    if (signal.aborted) throw Error('Cancelled.');
     submitted = true;
-    await client.send('Input.dispatchKeyEvent', {
-      type: 'keyDown',
-      key: 'Enter',
-      code: 'Enter',
-      windowsVirtualKeyCode: 13,
-      nativeVirtualKeyCode: 13
-    });
-    await client.send('Input.dispatchKeyEvent', {
-      type: 'keyUp',
-      key: 'Enter',
-      code: 'Enter',
-      windowsVirtualKeyCode: 13,
-      nativeVirtualKeyCode: 13
-    });
-
-    return await waitForAnswer(client, startCount, signal);
+    await clickPoint(client,sendPoint);
+    const answer = await waitForAnswer(client, baseline, signal, options);
+    submitted = false;
+    return answer;
   } finally {
-    if (signal.aborted && submitted && client) {
+    if (submitted && client && signal.aborted) {
+      // Stop only a conversation with the exact submitted user message. If the
+      // renderer does not expose that identity, cancel locally instead.
       await client.evaluate<boolean>(`(() => {
-        const button = Array.from(document.querySelectorAll('button')).find(b => /^(Stop generating|Остановить генерацию)$/i.test((b.getAttribute('aria-label') || '').trim()));
-        if (!button) return false;
-        button.click();
+        const users = Array.from(document.querySelectorAll('[data-message-author-role="user"]')).filter(el=>!!el.getClientRects().length);
+        if (users.length!==1 || (users[0].innerText||'').replace(/\\r\\n/g,'\\n').trim() !== ${JSON.stringify(prompt.replace(/\r\n/g,'\n').trim())}) return false;
+        const buttons = Array.from(document.querySelectorAll('button')).filter(b => !!b.getClientRects().length && /^(Stop|Stop generating|Stop response|Остановить|Остановить генерацию|Остановить ответ)$/i.test((b.getAttribute('aria-label') || '').trim()));
+        if (buttons.length!==1) return false;
+        buttons[0].click();
         return true;
       })()`).catch(() => false);
     }

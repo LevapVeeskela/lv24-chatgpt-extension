@@ -2,7 +2,7 @@
   "name": "lv24-codex-chatgpt",
   "displayName": "ChatGPT (Codex) for Copilot",
   "description": "ChatGPT/Codex providers for VS Code Chat: native Codex mode and a ChatGPT desktop app UI bridge.",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "publisher": "lv24",
   "private": true,
   "license": "UNLICENSED",
@@ -43,6 +43,11 @@
         "command": "lv24-chatgpt-ui.restartApp",
         "title": "Restart ChatGPT app with UI bridge",
         "category": "ChatGPT (UI bridge)"
+      },
+      {
+        "command": "lv24-chatgpt-ui.checkConnection",
+        "title": "Check Desktop Bridge Connection",
+        "category": "ChatGPT (UI bridge)"
       }
     ],
     "configuration": {
@@ -67,6 +72,33 @@
           "default": "deny",
           "scope": "application",
           "description": "App Server only: deny extra permissions, or ask for one-time approval of fully described ordinary commands. Other grants are denied."
+        },
+        "lv24.desktop.reasoningLevel": {
+          "type": "string",
+          "enum": [
+            "current",
+            "0",
+            "1",
+            "2",
+            "3"
+          ],
+          "default": "2",
+          "scope": "application",
+          "description": "Desktop picker power-slider position (0–3). Current leaves the selected level unchanged. The app determines the meaning of each level."
+        },
+        "lv24.desktop.stream": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Stream stable Markdown blocks while the desktop app generates; disable for final-answer-only delivery."
+        },
+        "lv24.desktop.timeoutSeconds": {
+          "type": "number",
+          "minimum": 30,
+          "maximum": 1800,
+          "default": 300,
+          "scope": "application",
+          "description": "Maximum time to wait for a completed Desktop Bridge response."
         }
       }
     }

@@ -25,7 +25,7 @@ preserved. Title requests are handled locally.
 ## Conversation isolation
 
 The current stable provider interface does not expose a reliable conversation
-identifier. Version 0.4.1 starts a new underlying request for each real user
+identifier. Version 0.5.0 starts a new underlying request for each real user
 turn and supplies the available text transcript as context. It deliberately
 does not infer session identity from a first message, and it never retries
 agent actions automatically after failure. This trades extra context tokens
@@ -97,10 +97,50 @@ diagnosed. The CLI remains the default and no automatic retry is performed.
 App Server is experimental; do not enable it for unattended critical operations.
 Switch back to CLI explicitly if incompatible. No automatic fallback occurs.
 
+## Desktop Bridge settings (experimental)
+
+The current Windows app model picker was inspected directly and exposes ten
+named models (Astra, Sol, Terra and Luna variants). The historical GPT-6.2 and
+GPT-6 provider IDs are retained as explicitly named Sol aliases. A model must
+match exactly and its selection must be verified before submission.
+The catalog is a snapshot of the inspected UI, not a live availability promise.
+
+    "lv24.desktop.reasoningLevel": "2",
+    "lv24.desktop.stream": true,
+    "lv24.desktop.timeoutSeconds": 300
+
+Reasoning levels are the actual four slider positions (0–3); "current" leaves
+the position unchanged. The app determines their semantics. The bridge
+streams stable Markdown blocks, holding the mutable last block until
+completion, and rejects conflicting rewrites rather than duplicating text.
+Set stream to false to receive the final response only.
+
+Use "ChatGPT (UI bridge): Check Desktop Bridge Connection" or:
+
+    node scripts/probe-desktop.cjs
+
+The diagnostic does not print chat text or project names. A live smoke test is:
+
+    node scripts/smoke-desktop.cjs "GPT-6.2 Sol"
+
+It creates a new chat and uses one generation if the send button is enabled.
+During v0.5.0 validation, the CDP endpoint, picker and reasoning selection
+worked in ChatGPT Work, but the send button remained disabled after inserting
+the verified prompt. No request was submitted and the exact test draft was
+cleared. Select an appropriate project if the app requires one and verify
+that sending works manually before repeating the test.
+
+The bridge does not switch app modes, select projects or bypass a disabled
+send control. It refuses to overwrite existing drafts. Cancellation stops the
+desktop response only if the submitted user message can be identified;
+otherwise it cancels locally. Manual interaction and multiple extension
+hosts remain outside the bridge's isolation guarantees.
+
 ## Known limitations
 
-- Desktop responses are collected after generation, with best-effort Markdown
-  reconstruction; rich interactive widgets and full streaming are unsupported.
+- Desktop responses use best-effort Markdown reconstruction and block-level
+  streaming, not raw token streaming. Live response completion/streaming is
+  still unverified; rich interactive widgets are unsupported.
 - Cancellation and model selection depend on the desktop UI and require live
   smoke testing. The native CLI may spawn subprocesses whose lifecycle depends
   on the operating system.
