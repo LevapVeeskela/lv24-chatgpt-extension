@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.7 — busy Desktop retry hotfix
+
+- Explicit blocked/uncertain outcomes instead of retryable generic model exceptions for Desktop active-response and post-submission errors.
+- Preserve failed diagnostics and unresolved journal records. 143 automated tests passed; actual Copilot retry behavior not live verified.
+- Attachment hydration and cross-renderer synchronization are not fixed by this release.
+
 ## 0.9.6 — Desktop response delivery hardening
 
 - Advisory selected-mode intent; manual mode-choice/dialog notification and same-turn waiting.

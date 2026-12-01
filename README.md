@@ -30,7 +30,7 @@ Requirements: VS Code 1.146+; trusted local workspace; an authorized, signed-in 
 2. In VS Code run **Extensions: Install from VSIX...**, or:
 
 ```powershell
-code --install-extension .\lv24-codex-chatgpt-0.9.6.vsix --force
+code --install-extension .\lv24-codex-chatgpt-0.9.7.vsix --force
 ```
 
 3. Reload VS Code, open a trusted project, and open **LV24 Agents** in the Activity Bar.
@@ -131,3 +131,7 @@ Opt-in navigation smoke, no generation: node scripts/smoke-mode-manager.cjs --co
 ## Chat mode preference and response delivery (0.9.6)
 
 Desktop requests explicitly state the selected Chat/Work preference. This is advisory; service confirmations and tool approvals remain manual. Recognizable mode-choice controls in the submitted turn or visible dialogs cause a VS Code warning; the extension waits for the same turn within the configured timeout. No automatic confirmation or replay. The collector binds the new turn key, groups response blocks by turn and accepts an explicitly completed turn even if composer controls remain unavailable. After 45 seconds without new text it warns about possible delay (including normal thinking). If the web answer is complete but Desktop still reports in_progress, check synchronization in the existing conversation. The bridge does not read the web conversation. Copilot history may be compacted; the current text request is preserved apart from documented metadata normalization. Non-text attachment parts are unsupported; file references are not file contents.
+
+## Busy Desktop and uncertain submissions (0.9.7)
+
+If the Desktop renderer reports an active response, LV24 refuses a new submission before navigation or composer changes. The provider returns an explicit incomplete-request notice instead of a generic thrown model error that can trigger Copilot transport retries. Failures after attempting submission receive an uncertain-outcome notice; the task journal and diagnostics retain failure/recovery state. This does not guarantee deduplication across extension hosts or independently issued requests. Check the existing chat and repository before resending. Pasted-text attachment hydration and Desktop/web synchronization remain unresolved.

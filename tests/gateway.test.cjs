@@ -90,3 +90,25 @@ test('gateway journals before execution and marks uncertain failures without sav
     assert.ok(!JSON.stringify([...map]).includes('private prompt'));
   }finally{g.dispose();vscode.workspace=old;}
 });
+
+
+test('desktop busy and uncertain delivery return explicit notices instead of retriable model failures',async()=>{
+ const {DesktopRequestStateError}=require('../out/ui/request-state');
+ const {diagnostics}=require('../out/core/diagnostics-state');
+ const g=new AgentGateway();
+ try{
+  for(const kind of ['busy','submission-uncertain']){
+   let calls=0,id;const out=[];
+   await g.respond(messages('a'),token(),progress(out),()=>route(async req=>{
+    calls++;id=req.diagnosticId;
+    if(kind==='submission-uncertain')req.emit('Partial response');
+    throw new DesktopRequestStateError(kind);
+   }));
+   assert.equal(calls,1);
+   assert.match(out.at(-1),/request not completed/);
+   assert.match(out.at(-1),kind==='busy'?/did not submit/:/may still be running/);
+   assert.equal(diagnostics.snapshot().runs.find(r=>r.id===id).status,'failed');
+  }
+  await assert.rejects(g.respond(messages('a'),token(),progress(),()=>route(async()=>{throw new DesktopRequestStateError('busy')},'codex')),/active response/);
+ }finally{g.dispose();}
+});

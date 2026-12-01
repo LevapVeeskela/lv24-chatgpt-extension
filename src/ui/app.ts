@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import { CdpClient, getChatGptTarget } from './cdp';
 import { normalizePickerModels, type DesktopMode, type DesktopCatalog } from './catalog';
 import { inspectManualAction,type ManualAction } from './manual-action';
+import { DesktopRequestStateError } from './request-state';
 import { DesktopModeManager, inferPickerMode, parseScreenMode, type ModeOptions, type PickerEvidence } from './mode-manager';
 import { inspectResponse, ResponseTracker, type ResponseSnapshot } from './response';
 
@@ -375,12 +376,13 @@ export async function runChatGptUiPrompt(
   options: DesktopRequestOptions = {}
 ): Promise<string> {
   if (signal.aborted) throw new Error('Cancelled.');
-  if (bridgeBusy) throw new Error('Another ChatGPT UI request is in progress.');
+  if (bridgeBusy) throw new DesktopRequestStateError('busy');
   bridgeBusy = true;
   let client: CdpClient | undefined;
   let submitted = false;
   try {
     client = await CdpClient.connect(DEBUG_PORT);
+    if ((await snapshot(client)).streaming) throw new DesktopRequestStateError('busy');
     const manager=modeManager(client,options);
     const modeKey=await manager.ensure(options.expectedMode,signal);
 
@@ -388,7 +390,7 @@ export async function runChatGptUiPrompt(
     const menuOpen=await client.evaluate<boolean>("Array.from(document.querySelectorAll('[role=menu],[role=dialog],[role=alertdialog]')).some(e=>e.getClientRects().length>0)");
     if(menuOpen)throw Error('Close open ChatGPT menus or dialogs before sending.');
     const before = await snapshot(client);
-    if (before.streaming) throw Error('ChatGPT is already generating a response.');
+    if (before.streaming) throw new DesktopRequestStateError('busy');
     const draft = await client.evaluate<boolean>(`Array.from(document.querySelectorAll('.ProseMirror[contenteditable="true"]')).some(el => !!el.getClientRects().length && !!(el.innerText || '').trim())`);
     if (draft) throw Error('ChatGPT has an unsent draft; refusing to replace it.');
     const plan = options.plan?.(modeKey,before);
@@ -413,7 +415,8 @@ export async function runChatGptUiPrompt(
     await ensureModelAndEffort(client, actualLabel, options.reasoningLevel,modeKey);
     await manager.confirm(modeKey);
     const baseline = await snapshot(client);
-    if (baseline.streaming || !baseline.composerReady ||
+    if (baseline.streaming) throw new DesktopRequestStateError('busy');
+    if (!baseline.composerReady ||
         (startNewChat && (baseline.count !== 0 || baseline.userCount !== 0)) ||
         (!startNewChat && (baseline.count!==before.count || baseline.userCount!==before.userCount ||
           baseline.identity!==before.identity || baseline.text!==before.text ||
@@ -471,6 +474,10 @@ export async function runChatGptUiPrompt(
           baseline.turnKeys.every((key,i)=>final.turnKeys[i]===key) && !final.streaming) options.onComplete(modeKey,final,answer);
     }
     return answer;
+  } catch(error) {
+    // Sending is not transactional. Even a failed click can have reached the app.
+    if (submitted && !signal.aborted) throw new DesktopRequestStateError('submission-uncertain',error);
+    throw error;
   } finally {
     if (submitted && client && signal.aborted) {
       // Stop only a conversation with the exact submitted user message. If the

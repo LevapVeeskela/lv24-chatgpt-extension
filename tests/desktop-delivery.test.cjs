@@ -58,3 +58,16 @@ test('large multilingual current user request stays intact during history compac
  assert.ok(packed.prompt.endsWith(current));
  assert.throws(()=>compactContext(messages,100,modeIntent('chat')),/exceeds/);
 });
+
+
+test('already active Desktop response blocks new request before any UI action',async()=>{
+ const {runChatGptUiPrompt}=require('../out/ui/app');
+ const {CdpClient}=require('../out/ui/cdp');
+ const {DesktopRequestStateError}=require('../out/ui/request-state');
+ const original=CdpClient.connect;let writes=0,closed=0;
+ CdpClient.connect=async()=>({evaluate:async()=>state({streaming:true}),send:async()=>{writes++;throw Error('Unexpected write');},close:()=>closed++});
+ try{
+  await assert.rejects(runChatGptUiPrompt('do not resend','GPT-6.2',new AbortController().signal,true,{expectedMode:'chat'}),e=>e instanceof DesktopRequestStateError&&e.kind==='busy');
+  assert.equal(writes,0);assert.equal(closed,1);
+ }finally{CdpClient.connect=original;}
+});

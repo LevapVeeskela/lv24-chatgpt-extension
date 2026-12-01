@@ -3,6 +3,7 @@ import { lastUserText, toTranscript, textOf } from '../message';
 import { isTitleRequest, titleFromRequest, buildPrompt, type TranscriptMessage } from '../ui/prompt';
 import { errorMessage, log } from '../log';
 import { estimateTokens } from './token-budget';
+import { DesktopRequestStateError } from '../ui/request-state';
 import { diagnostics } from './diagnostics-state';
 import { RequestCoordinator } from './request-coordinator';
 import { SessionManager } from './session-manager';
@@ -103,6 +104,13 @@ export class AgentGateway implements vscode.Disposable {
       if (controller.signal.aborted) return;
       const message = errorMessage(error);
       log(route.transport + ' failed: ' + message);
+      if (error instanceof DesktopRequestStateError && route.transport==='desktop') {
+        // Resolve the provider call with an explicit failure notice rather than
+        // throwing a generic model error that Copilot automatically retries.
+        // The task journal and diagnostics have already recorded failure.
+        progress.report(new vscode.LanguageModelTextPart('\n\n**LV24 — request not completed**\n\n'+message));
+        return;
+      }
       throw new Error(message);
     } finally {
       cancellation.dispose();

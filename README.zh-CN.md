@@ -30,7 +30,7 @@
 2. 在 VS Code 执行 **Extensions: Install from VSIX...**，或运行：
 
 ```powershell
-code --install-extension .\lv24-codex-chatgpt-0.9.6.vsix --force
+code --install-extension .\lv24-codex-chatgpt-0.9.7.vsix --force
 ```
 
 3. 重新加载 VS Code，打开受信任的项目，并进入 Activity Bar 中的 **LV24 Agents**。
@@ -127,3 +127,7 @@ Mode Manager：autoDetectMode 和 autoSwitchMode 默认开启。autoNavigateHome
 ## Chat 模式偏好与响应交付（0.9.6）
 
 Desktop 请求明确声明 Chat/Work 偏好，而非操作授权。服务确认和工具审批仍须手动执行。检测到新轮次的明确模式选择控件或可见对话框时，VS Code 发出提示，并在配置超时内等待同一轮次。不自动确认或重发。收集器绑定新轮次标识，合并响应块，并在输入框不可用时接受明确完成的轮次。45 秒无新文本时提示可能延迟（包括正常思考）。若网页已完成而 Desktop 仍为 in_progress，请检查现有会话同步。桥接不读取网页会话。旧历史可压缩；当前文本除元数据规范化外保持完整。不支持非文本附件；文件引用不是文件内容。
+
+## 桌面忙碌与不确定的提交（0.9.7）
+
+若桌面界面报告正在生成响应，LV24 在导航或修改输入框之前阻止新提交。提供者返回明确的未完成通知，而不是可能触发 Copilot 传输重试的通用模型异常。尝试提交后发生错误时提示结果不确定，日志与诊断保留失败和恢复状态。这不保证跨扩展宿主或独立请求的去重。重发前检查原会话与仓库。粘贴文本附件读取及 Desktop/web 同步问题尚未解决。
