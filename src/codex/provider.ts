@@ -1,11 +1,10 @@
-import * as crypto from 'node:crypto';
-import * as os from 'node:os';
 import * as vscode from 'vscode';
 import { findCodexBinary, loadCodexModels, runCodex } from './cli';
 import { FALLBACK_CATALOG, type CodexCatalogModel } from './models';
 import { runChatGptUiPrompt } from '../ui/app';
-import { cleanUserPrompt, isTitleRequest, titleFromRequest } from '../ui/prompt';
+import { isTitleRequest, titleFromRequest } from '../ui/prompt';
 import { errorMessage, log } from '../log';
+import { textOf, lastUserText, mapMessages } from '../message';
 
 function toModelInfo(model: CodexCatalogModel): vscode.LanguageModelChatInformation {
   const contextWindow = model.context_window ?? model.max_context_window ?? 500_000;
@@ -24,7 +23,7 @@ function toModelInfo(model: CodexCatalogModel): vscode.LanguageModelChatInformat
       // The Codex agent executes its own tools (including Desktop Commander),
       // so Copilot must not pass its tool catalog into this provider.
       toolCalling: false,
-      imageInput: (model.input_modalities ?? []).includes('image')
+      imageInput: false
     }
   };
 }
@@ -83,47 +82,8 @@ const UI_ALIASES: readonly UiAlias[] = [
   }
 ];
 
-function textOf(message: vscode.LanguageModelChatRequestMessage): string {
-  return message.content
-    .map(part => (part instanceof vscode.LanguageModelTextPart ? part.value : ''))
-    .filter(Boolean)
-    .join('\n');
-}
-
-function lastUserText(messages: readonly vscode.LanguageModelChatRequestMessage[]): string {
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index];
-    if (message.role === vscode.LanguageModelChatMessageRole.User) {
-      const text = textOf(message).trim();
-      if (text) {
-        return text;
-      }
-    }
-  }
-  return messages.map(textOf).join('\n').trim();
-}
-
-function conversationKey(messages: readonly vscode.LanguageModelChatRequestMessage[]): string {
-  for (const message of messages) {
-    if (message.role !== vscode.LanguageModelChatMessageRole.User) {
-      continue;
-    }
-    const raw = textOf(message);
-    if (isTitleRequest(raw)) {
-      continue;
-    }
-    const clean = cleanUserPrompt(raw);
-    if (clean) {
-      return crypto.createHash('sha1').update(clean).digest('hex');
-    }
-  }
-  return crypto.createHash('sha1').update('default').digest('hex');
-}
-
 export class CodexChatProvider implements vscode.LanguageModelChatProvider, vscode.Disposable {
   private models: vscode.LanguageModelChatInformation[] = [];
-  private uiConversationKey: string | undefined;
-  private readonly threads = new Map<string, string>();
   private readonly changeEmitter = new vscode.EventEmitter<void>();
 
   readonly onDidChangeLanguageModelChatInformation = this.changeEmitter.event;
@@ -177,31 +137,27 @@ export class CodexChatProvider implements vscode.LanguageModelChatProvider, vsco
       return;
     }
 
-    const prompt = cleanUserPrompt(rawPrompt);
-    if (!prompt) {
-      progress.report(new vscode.LanguageModelTextPart('No prompt to send.'));
-      return;
-    }
+    if (!vscode.workspace.isTrusted) throw new Error('Trust the workspace before sending project context.');
+    const prompt = mapMessages(messages);
 
     const uiAlias = UI_ALIASES.find(alias => alias.id === model.id);
     if (uiAlias) {
-      const key = conversationKey(messages);
-      const startNewChat = this.uiConversationKey !== key;
-      this.uiConversationKey = key;
+
       const controller = new AbortController();
       const cancellation = token.onCancellationRequested(() => controller.abort());
+      if (token.isCancellationRequested) controller.abort();
       try {
         const answer = await runChatGptUiPrompt(
           prompt,
           uiAlias.label,
           controller.signal,
-          startNewChat
+          true
         );
         if (answer) {
           progress.report(new vscode.LanguageModelTextPart(answer));
         }
       } catch (error) {
-        this.uiConversationKey = undefined;
+
         if (controller.signal.aborted) {
           return;
         }
@@ -217,41 +173,26 @@ export class CodexChatProvider implements vscode.LanguageModelChatProvider, vsco
     }
 
     const binary = findCodexBinary();
-    const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? os.homedir();
-    const key = conversationKey(messages);
-    const existingThread = this.threads.get(key);
+    const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    if (!cwd || !vscode.workspace.isTrusted) {
+      throw new Error('Open a trusted workspace before running the Codex agent.');
+    }
     const controller = new AbortController();
     const cancellation = token.onCancellationRequested(() => controller.abort());
 
-    const run = async (threadId?: string): Promise<string | undefined> => {
-      const result = await runCodex({
+    const run = async (): Promise<void> => {
+      await runCodex({
         binary,
         model: model.id,
         prompt,
         cwd,
-        threadId,
         signal: controller.signal,
         onText: text => progress.report(new vscode.LanguageModelTextPart(text))
       });
-      return result.threadId;
     };
 
     try {
-      let threadId: string | undefined;
-      try {
-        threadId = await run(existingThread);
-      } catch (error) {
-        if (!existingThread || controller.signal.aborted) {
-          throw error;
-        }
-        log('Codex resume failed; starting a new thread.');
-        this.threads.delete(key);
-        threadId = await run(undefined);
-      }
-
-      if (threadId) {
-        this.threads.set(key, threadId);
-      }
+      await run();
     } catch (error) {
       if (controller.signal.aborted) {
         return;
@@ -276,7 +217,6 @@ export class CodexChatProvider implements vscode.LanguageModelChatProvider, vsco
 
   refresh(): void {
     this.models = [];
-    this.threads.clear();
     this.changeEmitter.fire();
   }
 

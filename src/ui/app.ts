@@ -2,11 +2,11 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
-import * as vscode from 'vscode';
-import { CdpClient } from './cdp';
+import { CdpClient, getChatGptTarget } from './cdp';
 
 const execFileAsync = promisify(execFile);
 const DEBUG_PORT = 9222;
+let bridgeBusy = false;
 
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
@@ -66,10 +66,8 @@ export function findChatGptExe(): string | undefined {
 
 export async function isBridgeReady(): Promise<boolean> {
   try {
-    const response = await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/version`, {
-      signal: AbortSignal.timeout(1500)
-    });
-    return response.ok;
+    await getChatGptTarget(DEBUG_PORT);
+    return true;
   } catch {
     return false;
   }
@@ -87,6 +85,7 @@ export async function waitForBridge(timeoutMs = 30_000): Promise<void> {
 }
 
 export async function restartChatGptApp(): Promise<void> {
+  if (bridgeBusy) throw new Error('Cannot restart while a ChatGPT UI request is in progress.');
   if (await isBridgeReady()) {
     return;
   }
@@ -219,7 +218,10 @@ async function selectModel(client: CdpClient, label: string): Promise<void> {
     );
     if (!menu) return false;
     const options = Array.from(menu.querySelectorAll('[role="menuitemradio"]'));
-    const option = options.find(candidate => (candidate.innerText || '').trim().startsWith(${JSON.stringify(label)}));
+    const option = options.find(candidate => {
+      const title = (candidate.innerText || '').trim().split('\\n')[0].trim();
+      return title === ${JSON.stringify(label)} || (candidate.getAttribute('aria-label') || '').trim() === ${JSON.stringify(label)};
+    });
     if (!option) return false;
     option.scrollIntoView({ block: 'nearest' });
     option.click();
@@ -260,15 +262,41 @@ async function waitForAnswer(client: CdpClient, startCount: number, signal: Abor
         });
         return {
           count: bodies.length,
-          text: last ? (last.innerText || '') : '',
+          text: last ? (() => {
+            const render = node => {
+              if (node.nodeType === 3) return node.textContent || '';
+              if (node.nodeType !== 1) return '';
+              const tag = node.tagName.toLowerCase();
+              if (['button', 'svg', 'script', 'style'].includes(tag)) return '';
+              const children = () => Array.from(node.childNodes).map(render).join('');
+              if (tag === 'pre') {
+                const code = node.querySelector('code');
+                const text = (code || node).innerText || '';
+                const fence = String.fromCharCode(96).repeat(Math.max(3, ...Array.from(text.matchAll(/\\x60+/g), m => m[0].length + 1)));
+                return '\\n\\n' + fence + '\\n' + text + '\\n' + fence + '\\n\\n';
+              }
+              if (tag === 'table') {
+                const rows = Array.from(node.querySelectorAll('tr')).map(row => Array.from(row.querySelectorAll('th,td')).map(cell => render(cell).trim().replace(/\\|/g, '\\\\|').replace(/\\s*\\n\\s*/g, ' ')));
+                if (!rows.length) return '';
+                const line = row => '| ' + row.join(' | ') + ' |';
+                return '\\n\\n' + [line(rows[0]), line(rows[0].map(() => '---')), ...rows.slice(1).map(line)].join('\\n') + '\\n\\n';
+              }
+              const value = children();
+              if (tag === 'br') return '\\n';
+              if (tag === 'strong' || tag === 'b') return '**' + value + '**';
+              if (tag === 'em' || tag === 'i') return '*' + value + '*';
+              if (/^h[1-6]$/.test(tag)) return '\\n\\n' + '#'.repeat(Number(tag[1])) + ' ' + value + '\\n\\n';
+              if (tag === 'li') return '\\n- ' + value.trim();
+              if (['p', 'ul', 'ol', 'blockquote'].includes(tag)) return '\\n\\n' + value.trim() + '\\n\\n';
+              return value;
+            };
+            return render(last).trim();
+          })() : '',
           streaming: stop,
           ready: /Ответ готов|Response ready/i.test(document.body.innerText || '')
         };
       })()`);
     } catch (error) {
-      if (lastText.trim()) {
-        return lastText.trim();
-      }
       throw error;
     }
 
@@ -280,7 +308,7 @@ async function waitForAnswer(client: CdpClient, startCount: number, signal: Abor
         stablePolls = 0;
       }
 
-      if (state.ready || (!state.streaming && stablePolls >= 4)) {
+      if (!state.streaming && stablePolls >= 4) {
         return state.text.trim();
       }
     }
@@ -288,66 +316,22 @@ async function waitForAnswer(client: CdpClient, startCount: number, signal: Abor
     await sleep(1_000);
   }
 
-  if (lastText.trim()) {
-    return lastText.trim();
-  }
-  throw new Error('ChatGPT did not return an answer before the timeout.');
-}
-
-async function copyLastAnswer(client: CdpClient, fallback: string): Promise<string> {
-  let before = '';
-  try {
-    before = await vscode.env.clipboard.readText();
-  } catch {
-    before = '';
-  }
-  const clicked = await client.evaluate<boolean>(`(() => {
-    const buttons = Array.from(document.querySelectorAll('button')).filter(button => {
-      const label = (button.getAttribute('aria-label') || '').trim();
-      return /^(Копировать|Copy)$/i.test(label);
-    });
-    if (buttons.length === 0) return false;
-    const button = buttons[buttons.length - 1];
-    button.scrollIntoView({ block: 'nearest' });
-    button.click();
-    return true;
-  })()`);
-
-  if (!clicked) {
-    return fallback;
-  }
-
-  try {
-    for (let attempt = 0; attempt < 10; attempt += 1) {
-      await sleep(200);
-      let after = '';
-      try {
-        after = await vscode.env.clipboard.readText();
-      } catch {
-        after = '';
-      }
-      if (after && after !== before && after.trim().length > 0) {
-        return after;
-      }
-    }
-    return fallback;
-  } finally {
-    try {
-      await vscode.env.clipboard.writeText(before);
-    } catch {
-      // Clipboard restore is best effort.
-    }
-  }
+  throw new Error('ChatGPT answer did not complete before the timeout.');
 }
 
 export async function runChatGptUiPrompt(
   prompt: string,
   modelLabel: string,
   signal: AbortSignal,
-  startNewChat = false
+  startNewChat = true
 ): Promise<string> {
-  const client = await CdpClient.connect(DEBUG_PORT);
+  if (signal.aborted) throw new Error('Cancelled.');
+  if (bridgeBusy) throw new Error('Another ChatGPT UI request is in progress.');
+  bridgeBusy = true;
+  let client: CdpClient | undefined;
+  let submitted = false;
   try {
+    client = await CdpClient.connect(DEBUG_PORT);
     const mode = await client.evaluate<string>(`(() => {
       const button = Array.from(document.querySelectorAll('button')).find(candidate =>
         /переключить режим|switch mode|current mode/i.test(candidate.getAttribute('aria-label') || '')
@@ -359,31 +343,18 @@ export async function runChatGptUiPrompt(
       throw new Error('ChatGPT app is in Codex mode. Switch it to ChatGPT mode and try again.');
     }
 
-    const collapsed = await client.evaluate<boolean>(`(() => {
-      const button = Array.from(document.querySelectorAll('button')).find(candidate =>
-        /^(Свернуть чат|Collapse chat|Minimize chat)$/i.test((candidate.getAttribute('aria-label') || '').trim())
-      );
-      if (!button) return false;
-      button.click();
-      return true;
-    })()`);
-    if (collapsed) {
-      await sleep(400);
-    }
-
     if (startNewChat) {
       const clicked = await client.evaluate<boolean>(`(() => {
         const buttons = Array.from(document.querySelectorAll('button'));
-        const button =
-          buttons.find(candidate => (candidate.getAttribute('aria-label') || '').trim() === 'Новый чат') ||
-          buttons.find(candidate => (candidate.innerText || '').trim() === 'Новый чат' && !candidate.closest('[role="menu"]'));
+        const button = buttons.find(candidate =>
+          /^(Новый чат|New chat)$/i.test((candidate.getAttribute('aria-label') || '').trim()) ||
+          (/^(Новый чат|New chat)$/i.test((candidate.innerText || '').trim()) && !candidate.closest('[role="menu"]')));
         if (!button) return false;
         button.click();
         return true;
       })()`);
-      if (clicked) {
-        await sleep(900);
-      }
+      if (!clicked) throw new Error('New chat button not found; refusing to reuse an unknown conversation.');
+      await sleep(900);
     }
 
     await ensureModelAndEffort(client, modelLabel);
@@ -392,12 +363,14 @@ export async function runChatGptUiPrompt(
       `document.querySelectorAll('[data-response-body]').length`
     );
 
+    if (startNewChat && startCount !== 0) throw new Error('Could not verify an empty new chat.');
+    if (signal.aborted) throw new Error('Cancelled.');
     const focused = await client.evaluate<boolean>(`(() => {
       const element =
         document.querySelector('[contenteditable="true"][aria-label="Спросить ChatGPT"]') ||
         document.querySelector('.ProseMirror') ||
         document.querySelector('[contenteditable="true"]');
-      if (!element) return false;
+      if (!element || (element.innerText || '').trim()) return false;
       element.focus();
       const range = document.createRange();
       range.selectNodeContents(element);
@@ -412,8 +385,11 @@ export async function runChatGptUiPrompt(
       throw new Error('ChatGPT composer was not found.');
     }
 
+    if (signal.aborted) throw new Error('Cancelled.');
     await client.send('Input.insertText', { text: prompt });
     await sleep(400);
+    if (signal.aborted) throw new Error('Cancelled.');
+    submitted = true;
     await client.send('Input.dispatchKeyEvent', {
       type: 'keyDown',
       key: 'Enter',
@@ -429,9 +405,17 @@ export async function runChatGptUiPrompt(
       nativeVirtualKeyCode: 13
     });
 
-    const fallback = await waitForAnswer(client, startCount, signal);
-    return await copyLastAnswer(client, fallback);
+    return await waitForAnswer(client, startCount, signal);
   } finally {
-    client.close();
+    if (signal.aborted && submitted && client) {
+      await client.evaluate<boolean>(`(() => {
+        const button = Array.from(document.querySelectorAll('button')).find(b => /^(Stop generating|Остановить генерацию)$/i.test((b.getAttribute('aria-label') || '').trim()));
+        if (!button) return false;
+        button.click();
+        return true;
+      })()`).catch(() => false);
+    }
+    client?.close();
+    bridgeBusy = false;
   }
 }

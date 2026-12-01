@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
 import { runChatGptUiPrompt } from './app';
-import { cleanUserPrompt, isTitleRequest, titleFromRequest } from './prompt';
+import { isTitleRequest, titleFromRequest } from './prompt';
 import { errorMessage, log } from '../log';
+import { textOf, lastUserText, mapMessages } from '../message';
 
 interface UiModel {
   readonly id: string;
@@ -61,45 +62,7 @@ const UI_MODELS: readonly UiModel[] = [
   }
 ];
 
-function textOf(message: vscode.LanguageModelChatRequestMessage): string {
-  return message.content
-    .map(part => (part instanceof vscode.LanguageModelTextPart ? part.value : ''))
-    .filter(Boolean)
-    .join('\n');
-}
-
-function lastUserText(messages: readonly vscode.LanguageModelChatRequestMessage[]): string {
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index];
-    if (message.role === vscode.LanguageModelChatMessageRole.User) {
-      const text = textOf(message).trim();
-      if (text) {
-        return text;
-      }
-    }
-  }
-  return messages.map(textOf).join('\n').trim();
-}
-
-function conversationKey(messages: readonly vscode.LanguageModelChatRequestMessage[]): string {
-  for (const message of messages) {
-    if (message.role !== vscode.LanguageModelChatMessageRole.User) {
-      continue;
-    }
-    const raw = textOf(message);
-    if (isTitleRequest(raw)) {
-      continue;
-    }
-    const clean = cleanUserPrompt(raw);
-    if (clean) {
-      return clean.slice(0, 500);
-    }
-  }
-  return 'default';
-}
-
 export class ChatGptUiProvider implements vscode.LanguageModelChatProvider, vscode.Disposable {
-  private activeConversationKey: string | undefined;
   private readonly changeEmitter = new vscode.EventEmitter<void>();
 
   readonly onDidChangeLanguageModelChatInformation = this.changeEmitter.event;
@@ -133,32 +96,28 @@ export class ChatGptUiProvider implements vscode.LanguageModelChatProvider, vsco
       return;
     }
 
-    const prompt = cleanUserPrompt(rawPrompt);
-    if (!prompt) {
-      progress.report(new vscode.LanguageModelTextPart('No prompt to send.'));
-      return;
-    }
+    if (!vscode.workspace.isTrusted) throw new Error('Trust the workspace before sending project context.');
+    const prompt = mapMessages(messages);
 
-    const key = conversationKey(messages);
-    const startNewChat = this.activeConversationKey !== key;
-    this.activeConversationKey = key;
 
-    const selected = UI_MODELS.find(candidate => candidate.id === model.id) ?? UI_MODELS[0];
+    const selected = UI_MODELS.find(candidate => candidate.id === model.id);
+    if (!selected) throw new Error('Unknown ChatGPT UI model. Refresh models.');
     const controller = new AbortController();
     const cancellation = token.onCancellationRequested(() => controller.abort());
+    if (token.isCancellationRequested) controller.abort();
 
     try {
       const answer = await runChatGptUiPrompt(
         prompt,
         selected.appLabel,
         controller.signal,
-        startNewChat
+        true
       );
       if (answer) {
         progress.report(new vscode.LanguageModelTextPart(answer));
       }
     } catch (error) {
-      this.activeConversationKey = undefined;
+
       if (controller.signal.aborted) {
         return;
       }

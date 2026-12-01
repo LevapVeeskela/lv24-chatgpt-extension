@@ -75,6 +75,13 @@ export interface RunCodexResult {
 }
 
 export async function runCodex(options: RunCodexOptions): Promise<RunCodexResult> {
+  if (options.signal.aborted) throw new Error('Cancelled.');
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(options.model)) {
+    throw new Error('Invalid Codex model identifier.');
+  }
+  if (options.threadId && !/^[a-zA-Z0-9-]{1,128}$/.test(options.threadId)) {
+    throw new Error('Invalid Codex thread identifier.');
+  }
   const resume = Boolean(options.threadId);
   const args = resume
     ? ['exec', 'resume', options.threadId as string, '--json', '--skip-git-repo-check', '-m', options.model, '-']
@@ -94,12 +101,17 @@ export async function runCodex(options: RunCodexOptions): Promise<RunCodexResult
     let threadId = options.threadId;
     let settled = false;
     let aborted = false;
+    const deadline = setTimeout(() => {
+      child.kill();
+      finish(new Error('Codex request timed out.'));
+    }, 15 * 60_000);
 
     const finish = (error?: Error): void => {
       if (settled) {
         return;
       }
       settled = true;
+      clearTimeout(deadline);
       abortListener.dispose();
       if (error) {
         reject(error);
@@ -117,6 +129,7 @@ export async function runCodex(options: RunCodexOptions): Promise<RunCodexResult
     const onAbort = (): void => {
       aborted = true;
       child.kill();
+      finish(new Error('Cancelled.'));
     };
 
     if (options.signal.aborted) {
@@ -132,6 +145,7 @@ export async function runCodex(options: RunCodexOptions): Promise<RunCodexResult
         return;
       }
 
+      if (settled) return;
       let event: Record<string, unknown>;
       try {
         event = JSON.parse(trimmed) as Record<string, unknown>;
@@ -139,6 +153,7 @@ export async function runCodex(options: RunCodexOptions): Promise<RunCodexResult
         return;
       }
 
+      if (!event || typeof event !== 'object') return;
       const type = typeof event.type === 'string' ? event.type : '';
       if (type === 'thread.started' && typeof event.thread_id === 'string') {
         threadId = event.thread_id;
@@ -157,12 +172,21 @@ export async function runCodex(options: RunCodexOptions): Promise<RunCodexResult
 
       if (type === 'turn.failed' || type === 'error') {
         const message = typeof event.message === 'string' ? event.message : JSON.stringify(event);
-        finish(new Error(`codex: ${message}`));
+        child.kill();
+        finish(new Error(`codex: ${redact(message).slice(0, 800)}`));
       }
     };
 
-    child.stdout.on('data', (chunk: Buffer) => {
-      stdoutBuffer += chunk.toString('utf8');
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => {
+      if (settled) return;
+      stdoutBuffer += chunk;
+      if (stdoutBuffer.length > 8 * 1024 * 1024) {
+        child.kill();
+        finish(new Error('Codex JSONL output exceeded the buffer limit.'));
+        return;
+      }
       let newline = stdoutBuffer.indexOf('\n');
       while (newline !== -1) {
         const line = stdoutBuffer.slice(0, newline);
@@ -175,8 +199,8 @@ export async function runCodex(options: RunCodexOptions): Promise<RunCodexResult
       }
     });
 
-    child.stderr.on('data', (chunk: Buffer) => {
-      stderr += chunk.toString('utf8');
+    child.stderr.on('data', (chunk: string) => {
+      stderr = (stderr + chunk).slice(-16_384);
     });
 
     child.on('error', error => {
@@ -184,6 +208,7 @@ export async function runCodex(options: RunCodexOptions): Promise<RunCodexResult
     });
 
     child.on('close', code => {
+      if (!settled && stdoutBuffer.trim()) handleLine(stdoutBuffer);
       if (aborted) {
         finish(new Error('Cancelled.'));
         return;
@@ -196,7 +221,10 @@ export async function runCodex(options: RunCodexOptions): Promise<RunCodexResult
       finish();
     });
 
-    child.stdin.write(options.prompt);
-    child.stdin.end();
+    child.stdin.on('error', error => {
+      child.kill();
+      finish(new Error(`Codex input failed: ${redact(error.message)}`));
+    });
+    child.stdin.end(options.prompt);
   });
 }

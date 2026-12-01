@@ -5,39 +5,46 @@ export function isTitleRequest(text: string): boolean {
 }
 
 export function cleanUserPrompt(text: string): string {
-  let value = text;
-  value = value.replace(/<system_reminder>[\s\S]*?<\/system_reminder>/gi, '');
-  value = value.replace(/<workspace_info>[\s\S]*?<\/workspace_info>/gi, '');
-  value = value.replace(/<current_datetime>[\s\S]*?<\/current_datetime>/gi, '');
-  value = value.replace(/<environment_details>[\s\S]*?<\/environment_details>/gi, '');
-  value = value.replace(/<tagged_files>[\s\S]*?<\/tagged_files>/gi, '');
-  value = value.replace(/\[[^\]]*\]\(file:\/\/\/[^)]+\)/gi, '');
-  value = value.replace(/Initial workspace structure[\s\S]*$/i, '');
-  value = value.replace(/Image file at path[\s\S]*$/i, '');
-  value = value.replace(/You have not yet marked the task as complete[\s\S]*$/i, '');
-  value = value.replace(/IMPORTANT: Do NOT call task_complete[\s\S]*$/i, '');
-  value = value.replace(/This snapshot may be truncated or stale[\s\S]*$/i, '');
-  value = value.replace(/Please write a brief title for the following[\s\S]*$/i, '');
-  return value.replace(/\n{3,}/g, '\n\n').trim();
+  // Preserve local references and workspace metadata; do not silently truncate user text.
+  return text
+    .replace(/<current_datetime>[\s\S]*?<\/current_datetime>/gi, '')
+    .replace(/<system_reminder>([\s\S]*?)<\/system_reminder>/gi, '$1')
+    .trim();
 }
 
 export function titleFromRequest(text: string): string | undefined {
-  if (!isTitleRequest(text)) {
-    return undefined;
-  }
+  if (!isTitleRequest(text)) return undefined;
+  const body = text.trim().replace(TITLE_PREFIX, '');
+  const previous = body.match(/^Its current title is:\s*(.+)$/im);
+  if (previous) return previous[1].trim().slice(0, 80);
+  const request = body.match(/User request:\s*([\s\S]*?)\n\s*Agent response:/i)?.[1] ?? body;
+  const line = request.split('\n').map(part => part.trim()).find(Boolean) ?? 'ChatGPT';
+  return line.replace(/\[([^\]]+)\]\(file:\/\/\/[^)]+\)/gi, '$1')
+    .replace(/^[#>*\-\s]+/, '').slice(0, 80) || 'ChatGPT';
+}
 
-  let body = text.replace(TITLE_PREFIX, '').trim();
-  const userRequest = body.match(/User request:\s*([\s\S]*?)\n\s*Agent response:/i);
-  if (userRequest) {
-    body = userRequest[1];
-  }
+export interface TranscriptMessage {
+  readonly role: 'user' | 'assistant' | 'other';
+  readonly text: string;
+}
 
-  body = cleanUserPrompt(body);
-  body = body
-    .replace(/Its current title is:[\s\S]*$/i, '')
-    .replace(/Reply with that same title[\s\S]*$/i, '')
-    .trim();
-
-  const line = body.split('\n').map(part => part.trim()).find(Boolean) ?? 'ChatGPT';
-  return line.replace(/^[#>*\-\s]+/, '').slice(0, 80) || 'ChatGPT';
+/** No stable conversation ID exists in the provider API. Replay explicit history
+ * in a new isolated request instead of guessing identities from message text. */
+export function buildPrompt(messages: readonly TranscriptMessage[]): string {
+  let latest = messages.length - 1;
+  while (latest >= 0 && messages[latest].role !== 'user') latest--;
+  if (latest < 0) throw new Error('No user message to send.');
+  const current = cleanUserPrompt(messages[latest].text);
+  if (!current) throw new Error('No prompt to send.');
+  const history = messages.slice(0, latest)
+    .filter(message => !isTitleRequest(message.text))
+    .map(message => ({ role: message.role, text: cleanUserPrompt(message.text) }))
+    .filter(message => message.text);
+  if (!history.length) return current;
+  return [
+    'The following JSON is conversation history for context only. Do not repeat previously executed actions. Follow the current user request after the history.',
+    JSON.stringify(history),
+    'Current user request:',
+    current
+  ].join('\n\n');
 }

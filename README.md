@@ -1,29 +1,61 @@
 # ChatGPT (Codex) for Copilot
 
-Local VS Code extension that exposes the ChatGPT/Codex models of the signed-in
-Codex account as a BYOK provider in VS Code Chat.
-
-- Reads the existing Codex OAuth session from `~/.codex/auth.json`.
-- Uses the Codex backend (`https://chatgpt.com/backend-api/codex`).
-- Streams text and native tool calls.
-- Desktop Commander and GitHub remain separate MCP servers; the Copilot harness
-  executes their tools.
+Private, unofficial VS Code extension exposing two distinct agent transports in
+VS Code Chat. Neither transport is a general-purpose model-only API.
 
 ## Requirements
 
-- VS Code 1.146 or newer.
-- Codex signed in with a ChatGPT account (`codex login`).
-- A ChatGPT plan with Codex access.
+- VS Code 1.146 or later, Node-compatible extension host.
+- Codex CLI and an existing Codex login for the native transport.
+- ChatGPT desktop app on Windows for the experimental desktop bridge.
+- A trusted workspace for sending project context.
 
-## Usage
+## Providers
 
-1. Install the VSIX.
-2. Open the Chat model picker and select a model under **ChatGPT (Codex)**.
-3. If models are missing, run `ChatGPT (Codex): Sign in to Codex`, then
-   `ChatGPT (Codex): Refresh Models`.
+- **ChatGPT (Codex):** runs the native Codex agent via the CLI. Codex owns its
+  agent loop and MCP configuration. Usage consumes applicable Codex allowance.
+- **ChatGPT (UI bridge):** experimental desktop UI integration. The app owns
+  its conversation and available tools. The bridge relies on UI selectors
+  and may break after an application update. Do not publish this extension.
 
-## Notes
+The VS Code host's native tool-calling and binary/image attachments are not
+supported by these transports. Local file links and supplied text context are
+preserved. Title requests are handled locally.
 
-This is a local, unofficial provider. It uses the same backend as the Codex
-client and therefore consumes the plan's Codex allowance. It is not the free
-ChatGPT web chat and must not be published to the Marketplace.
+## Conversation isolation
+
+The current stable provider interface does not expose a reliable conversation
+identifier. Version 0.2.6 starts a new underlying request for each real user
+turn and supplies the available text transcript as context. It deliberately
+does not infer session identity from a first message, and it never retries
+agent actions automatically after failure. This trades extra context tokens
+and new desktop conversations for isolation. Native agent state not present
+in the transcript cannot be recovered.
+
+The UI bridge refuses concurrent requests in the same extension host, requires
+an expected local CDP page and an empty new chat, and does not read or overwrite
+the clipboard. It is not a security boundary against other local processes:
+CDP is privileged, and multiple VS Code windows or manual app interaction are
+not fully isolated. Do not expose the debugging endpoint over the network.
+
+## Development
+
+    npm ci
+    npm test
+    npm run package
+
+Tests compile the TypeScript project and exercise transcript mapping, title
+handling, and CDP target validation/lifecycle. The packaged extension is a
+local VSIX; live app/Codex smoke tests require a user-authorized session.
+
+## Known limitations
+
+- Desktop responses are collected after generation, with best-effort Markdown
+  reconstruction; rich interactive widgets and full streaming are unsupported.
+- Cancellation and model selection depend on the desktop UI and require live
+  smoke testing. The native CLI may spawn subprocesses whose lifecycle depends
+  on the operating system.
+- Model aliases and context limits remain provisional. No direct private
+  backend authentication or token handling is implemented.
+- A historical design document in docs/ describes an earlier architecture,
+  not the current implementation.
