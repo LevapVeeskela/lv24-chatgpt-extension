@@ -36,7 +36,7 @@ export function selectTool(inventory:Inventory, names:readonly string[], args:Rp
   return undefined;
 }
 /** Only allowlisted read operations are called by this client, not arbitrary tools. */
-const readNames=new Set(['remote_desktop_commander.read_file','github.get_repo','github.search_branches']);
+const readNames=new Set(['remote_desktop_commander.read_file','github.get_repo','github.search_branches','github.fetch_commit']);
 export async function readMcp(rpc:RpcReader,threadId:string,tool:McpTool,args:RpcObject,signal:AbortSignal):Promise<RpcObject>{
   signal.throwIfAborted();
   if(!tool.ready||!readNames.has(tool.name)||!tool.required.every(k=>Object.hasOwn(args,k))||!Object.keys(args).every(k=>tool.properties.includes(k)))throw Error('Unsupported MCP read probe.');
@@ -54,7 +54,7 @@ export function payloads(result:RpcObject):RpcObject[]{
     if(depth>3)return;
     const item=object(value);if(!Object.keys(item).length)return;
     values.push(item);
-    for(const key of ['result','data','repository','repo'])if(item[key]&&!Array.isArray(item[key]))add(item[key],depth+1);
+    for(const key of ['result','data','repository','repo','commit'])if(item[key]&&!Array.isArray(item[key]))add(item[key],depth+1);
   }
   add(result.structuredContent);
   for(const text of textParts(result)){try{add(JSON.parse(text));}catch{/* human-readable output is not evidence */}}

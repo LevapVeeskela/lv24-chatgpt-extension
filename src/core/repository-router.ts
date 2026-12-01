@@ -19,7 +19,7 @@ function exactRemoteFile(result:Record<string,unknown>,expected:string):string|u
   const devices=parts.map(t=>t.match(/^\s*\[executed on device:[^\n]+\(([0-9a-f-]{36})\)\]\s*$/i)?.[1]).filter(Boolean);
   return exact&&devices.length===1?devices[0]:undefined;
 }
-export async function routeRepository(rpc:RpcReader,threadId:string,repo:RepositoryState|undefined,signal:AbortSignal,guard:FailoverManager,deviceId?:string):Promise<RepositoryRoute>{
+export async function routeRepository(rpc:RpcReader,threadId:string,repo:RepositoryState|undefined,signal:AbortSignal,guard:FailoverManager,deviceId?:string, probeDesktop=true):Promise<RepositoryRoute>{
   const base={githubDiscovered:false,desktopDiscovered:false,repository:repo?.github,branch:repo?.branch,head:repo?.head};
   const unknown=(reason:string):RepositoryRoute=>({...base,kind:'unverified',reason});
   if(!guard.canFailover)throw Error('Cannot probe fallback after task submission.');
@@ -28,7 +28,7 @@ export async function routeRepository(rpc:RpcReader,threadId:string,repo:Reposit
   try{inventory=await discoverMcp(rpc,threadId,signal);}catch(error){if(signal.aborted)throw error;return unknown('MCP discovery unavailable.');}
   base.githubDiscovered=inventory.tools.some(t=>t.name==='github.get_repo'&&t.ready);
   base.desktopDiscovered=inventory.tools.some(t=>t.name==='remote_desktop_commander.read_file'&&t.ready);
-  if(repo.headFile&&repo.refFile){
+  if(probeDesktop&&repo.headFile&&repo.refFile){
     const headArgs={path:repo.headFile,length:2,...(deviceId?{deviceId}:{})};
     const refArgs={path:repo.refFile,length:2,...(deviceId?{deviceId}:{})};
     const tool=selectTool(inventory,['remote_desktop_commander.read_file'],headArgs);
@@ -53,15 +53,20 @@ export async function routeRepository(rpc:RpcReader,threadId:string,repo:Reposit
   const [owner,repo_name]=repo.github.split('/');
   const branchArgs={owner,repo_name,query:repo.branch,page_size:30};
   const branchTool=selectTool(inventory,['github.search_branches'],branchArgs);
-  if(!get||!branchTool)return unknown(inventory.complete?'GitHub read tools missing or unavailable.':'MCP inventory incomplete.');
+  const commitArgs={repo_full_name:repo.github,commit_sha:repo.branch};
+  const commitTool=selectTool(inventory,['github.fetch_commit'],commitArgs);
+  if(!get||!branchTool||!commitTool)return unknown(inventory.complete?'GitHub read tools missing or unavailable.':'MCP inventory incomplete.');
   try{
     const meta=await readMcp(rpc,threadId,get,getArgs,signal);
-    const identity=payloads(meta).some(p=>typeof p.full_name==='string'&&p.full_name.toLowerCase()===repo.github!.toLowerCase());
+    const identity=payloads(meta).some(p=>typeof (p.repository_full_name??p.full_name)==='string'&&String(p.repository_full_name??p.full_name).toLowerCase()===repo.github!.toLowerCase());
     if(!identity)return unknown('GitHub repository identity not verified.');
     const response=await readMcp(rpc,threadId,branchTool,branchArgs,signal);
     const branches=payloads(response).flatMap(p=>Array.isArray(p.branches)?p.branches:Array.isArray(p.data)?p.data:[]).map(object);
-    const matches=branches.filter(b=>b.name===repo.branch);
-    const sha=matches.length===1?object(matches[0].commit).sha??matches[0].sha:undefined;
+    const matches=branches.filter(b=>(b.branch??b.name)===repo.branch);
+    if(matches.length!==1)return unknown('Exact GitHub branch not verified.');
+    const commit=await readMcp(rpc,threadId,commitTool,commitArgs,signal);
+    const shas=payloads(commit).filter(p=>typeof p.sha==='string'&&/^[0-9a-f]{40}$/.test(p.sha)).map(p=>p.sha);
+    const sha=[...new Set(shas)].length===1?shas[0]:undefined;
     if(sha!==repo.head)return unknown('GitHub branch HEAD differs from local HEAD or could not be verified.');
     guard.select('github');
     return {...base,kind:'github',reason:'Exact repository and branch HEAD verified; write permission not established.'};

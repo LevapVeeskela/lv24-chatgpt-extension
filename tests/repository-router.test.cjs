@@ -11,10 +11,11 @@ const spec=(name,required,optional=[])=>({name,inputSchema:{required,properties:
 const remote=spec('remote_desktop_commander.read_file',['path'],['length','deviceId']);
 const get=spec('github.get_repo',[],['repository_full_name']);
 const branches=spec('github.search_branches',['owner','repo_name','query'],['page_size']);
+const commit=spec('github.fetch_commit',['repo_full_name','commit_sha']);
 const server=(tools,extra={})=>({name:'codex_apps',authStatus:'bearerToken',runtimeStatus:'connected',tools:Object.fromEntries(tools.map(t=>[t.name,t])),...extra});
 const ok=value=>({isError:false,content:[{type:'text',text:JSON.stringify(value)}]});
 const file=(value,id=device)=>({isError:false,content:[{type:'text',text:'[Reading 1 lines from start (total: 1 lines, 0 remaining)]\n\n'+value},{type:'text',text:'\n[executed on device: PC ('+id+')]'}]});
-function fixture({tools=[remote,get,branches],read,git=ok({full_name:'owner/repo'}),branch=ok({branches:[{name:'main',commit:{sha}}]}),extra={}}={}){
+function fixture({tools=[remote,get,branches,commit],read,git=ok({result:{repository_full_name:'owner/repo'}}),branch=ok({result:{branches:[{branch:'main'}]}}),commitResult=ok({result:{commit:{sha}}}),extra={}}={}){
  const calls=[];
  const rpc={async request(method,params){
   calls.push({method,params});
@@ -23,6 +24,7 @@ function fixture({tools=[remote,get,branches],read,git=ok({full_name:'owner/repo
   if(params.tool===remote.name)return read?read(params.arguments):file(params.arguments.path.endsWith('HEAD')?'ref: refs/heads/main':sha);
   if(params.tool===get.name)return git;
   if(params.tool===branches.name)return branch;
+  if(params.tool===commit.name)return commitResult;
   throw Error('unexpected tool');
  }};
  return {rpc,calls};
@@ -40,7 +42,7 @@ test('remote read failure switches to exact GitHub repo and branch',async()=>{
  const f=fixture({read:()=>{throw Error('offline')}});
  const result=await route(f);
  assert.equal(result.kind,'github');assert.match(routeInstruction(result),/base commit/);
- assert.deepEqual(f.calls.slice(-2).map(c=>c.params.tool),[get.name,branches.name]);
+ assert.deepEqual(f.calls.slice(-3).map(c=>c.params.tool),[get.name,branches.name,commit.name]);
 });
 test('remote pending is not success and different device is rejected',async()=>{
  for(const read of [()=>ok({status:'pending'}),args=>args.path.endsWith('HEAD')?file('ref: refs/heads/main'):file(sha,'1f9bbe2c-cd62-4e8e-848d-0c40272dbba0')]){
@@ -49,13 +51,13 @@ test('remote pending is not success and different device is rejected',async()=>{
 });
 test('GitHub fallback refuses dirty, unmapped or conflicting workspace',async()=>{
  for(const state of [{...repo,clean:false},{...repo,github:undefined},{...repo,conflict:true}]){
-  const f=fixture({tools:[get,branches]});
+  const f=fixture({tools:[get,branches,commit]});
   assert.equal((await route(f,state)).kind,'unverified');
   assert.equal(f.calls.length,1);
  }
 });
 test('wrong repo, wrong branch, stale commit, missing evidence all fail closed',async()=>{
- for(const f of [fixture({tools:[get,branches],git:ok({full_name:'owner/other'})}),fixture({tools:[get,branches],branch:ok({branches:[{name:'main-old',sha}]})}),fixture({tools:[get,branches],branch:ok({branches:[{name:'main',sha:'b'.repeat(40)}]})}),fixture({tools:[get,branches],git:{isError:false,content:[{type:'text',text:'owner/repo'}]}})]){
+ for(const f of [fixture({tools:[get,branches,commit],git:ok({full_name:'owner/other'})}),fixture({tools:[get,branches,commit],branch:ok({branches:[{name:'main-old',sha}]})}),fixture({tools:[get,branches,commit],commitResult:ok({result:{commit:{sha:'b'.repeat(40)}}})}),fixture({tools:[get,branches,commit],git:{isError:false,content:[{type:'text',text:'owner/repo'}]}})]){
   assert.equal((await route(f)).kind,'unverified');
  }
 });
