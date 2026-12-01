@@ -2,20 +2,21 @@ import { createHash } from 'node:crypto';
 import { cleanUserPrompt, isTitleRequest, type TranscriptMessage } from '../ui/prompt';
 
 import { estimateTokens } from './token-budget';
+import { defaultContext,reserveFor,rotationCeiling,validContext } from './context-window-registry';
 import { compactContext } from './context-compactor';
 export { estimateTokens } from './token-budget';
 
-export interface ContextBudget { limit: number; reserve: number; threshold: number }
+export interface ContextBudget { limit: number; reserve: number; threshold: number; adaptive?:boolean }
 export interface DesktopIdentity { turnKeys: readonly string[]; text: string; identity: string }
-export interface ContextPlan { prompt: string; reuse: boolean; inputTokens: number; estimatedUsed?: number; omitted: number; reason: string }
-interface Session { scope: string; prefix: string; identity: string; used: number }
+export interface ContextPlan { prompt: string; reuse: boolean; inputTokens: number; estimatedUsed?: number; omitted: number; reason: string; responseReserve?:number; inputCeiling?:number }
+interface Session { scope: string; prefix: string; identity: string; used: number; lastOutput:number }
 export function budgetFor(model: string, mode: string, overrides: Record<string,unknown> = {}, threshold = 0.75): ContextBudget {
-  const family = model.includes('5.6') ? 24_000 : model.includes('6.2') ? 48_000 : 32_000;
+  const family = defaultContext(model,mode);
   const key = mode + ':' + model;
   const legacy = mode==='work'&&['gpt-6.2-sol','gpt-6-sol'].includes(model)?model.slice(0,-4):undefined;
   const value = overrides[key] ?? (legacy?overrides[mode+':'+legacy]:undefined) ?? overrides[model] ?? (legacy?overrides[legacy]:undefined);
-  const limit = typeof value === 'number' && Number.isInteger(value) && value >= 2048 && value <= 1_000_000 ? value : family;
-  return {limit,reserve:Math.min(8192,Math.floor(limit/4)),threshold:Number.isFinite(threshold) ? Math.max(0.5,Math.min(0.9,threshold)) : 0.75};
+  const limit = validContext(value) ? value : family;
+  return {limit,reserve:reserveFor(limit),threshold:Number.isFinite(threshold) ? Math.max(0.5,Math.min(0.9,threshold)) : 0.75};
 }
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 function normalized(messages: readonly TranscriptMessage[]): TranscriptMessage[] {
@@ -35,22 +36,29 @@ export class DesktopContextManager {
     const transcript=normalized(messages);
     const latest=transcript.at(-1);
     if(!latest || latest.role!=='user')throw Error('No current user message.');
-    const ceiling=Math.floor(budget.limit*budget.threshold)-budget.reserve;
+
     const delta=(policy ? policy+'\n\n' : '')+latest.text;
     const inputTokens=estimateTokens(delta);
     const fp=fingerprint(state);
     const prior=this.session;
     const matching=allowReuse && prior && fp && prior.scope===scope && prior.identity===fp &&
       prior.prefix===hash(transcript.slice(0,-1));
-    if(matching && prior.used+inputTokens<=ceiling)return {prompt:delta,reuse:true,inputTokens,estimatedUsed:prior.used+inputTokens,omitted:0,reason:'verified-prefix'};
-    const packed=compactContext(transcript,ceiling,policy);
+    const observed=matching&&budget.adaptive?Math.ceil(prior.lastOutput*1.25):0;
+    const responseReserve=Math.max(budget.reserve,Math.min(Math.floor(budget.limit/3),observed));
+    const ceiling=rotationCeiling(budget.limit,budget.threshold,responseReserve);
+    if(matching && prior.used+inputTokens<=ceiling)return {prompt:delta,reuse:true,inputTokens,estimatedUsed:prior.used+inputTokens,omitted:0,reason:'verified-prefix',responseReserve,inputCeiling:ceiling};
+    // A large current request may consume the rotation margin on a fresh chat,
+    // but never the response reserve. No silent truncation of the current request.
+    const freshCeiling=Math.min(budget.limit-responseReserve,Math.max(ceiling,inputTokens+128));
+    const packed=compactContext(transcript,freshCeiling,policy);
     return {prompt:packed.prompt,reuse:false,inputTokens:estimateTokens(packed.prompt),estimatedUsed:estimateTokens(packed.prompt),omitted:packed.omitted,
-      reason:matching?'context-budget':'new-or-unverified-session'};
+      reason:matching?'context-budget':'new-or-unverified-session',responseReserve,inputCeiling:freshCeiling};
   }
   commit(scope:string,messages:readonly TranscriptMessage[],state:DesktopIdentity,plan:ContextPlan,answer:string):void{
     const fp=fingerprint(state);
-    const used=(plan.reuse?this.session?.used??0:0)+plan.inputTokens+estimateTokens(answer);
-    this.session=fp?{scope,identity:fp,prefix:hash([...normalized(messages),{role:'assistant',text:cleanUserPrompt(answer)}]),used}:undefined;
+    const lastOutput=estimateTokens(answer);
+    const used=(plan.reuse?this.session?.used??0:0)+plan.inputTokens+lastOutput;
+    this.session=fp?{scope,identity:fp,prefix:hash([...normalized(messages),{role:'assistant',text:cleanUserPrompt(answer)}]),used,lastOutput}:undefined;
   }
   invalidate():void{this.session=undefined;}
 }

@@ -39,5 +39,11 @@
   "setting.lv24.orchestration.writerModel": "ID модели Codex для Writer. Модель должна быть доступна аккаунту.",
   "setting.lv24.orchestration.concurrency": "Максимум параллельных аналитиков. Writer всегда один и требует отдельного подтверждения.",
   "setting.lv24.desktop.chatReasoningLevel": "Позиция reasoning Chat: 0–2. inherit использует общую настройку Desktop.",
-  "setting.lv24.desktop.workReasoningLevel": "Позиция reasoning Work: 0–3. inherit использует общую настройку Desktop."
+  "setting.lv24.desktop.workReasoningLevel": "Позиция reasoning Work: 0–3. inherit использует общую настройку Desktop.",
+  "setting.lv24.desktop.nativeModelPicker": "Экспериментальные настройки Context Size и Thinking Effort в меню модели. Если VS Code их не поддерживает, отключите и используйте панель LV24.",
+  "setting.lv24.desktop.adaptiveContext": "Адаптировать резерв ответа Desktop по длине последнего подтверждённого ответа.",
+  "setting.lv24.desktop.autoDetectMode": "Определять режим Desktop по явным элементам или проверенному меню моделей.",
+  "setting.lv24.desktop.autoSwitchMode": "Переключать режим Desktop через проверенное меню перед запросом только в состоянии покоя.",
+  "setting.lv24.desktop.autoNavigateHome": "Разрешить возврат в ChatGPT через точную видимую кнопку на экране без активной операции. Общая кнопка Назад не используется.",
+  "command.lv24.management.contextBudget": "Настроить контекст модели"
 }

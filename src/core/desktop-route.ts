@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import type { DesktopSelection } from './model-configuration';
 import { modelSuffix,type DesktopMode } from '../ui/catalog';
 import { runChatGptUiPrompt, type ReasoningLevel } from '../ui/app';
 import { DesktopContextManager, budgetFor, type ContextPlan } from './desktop-context';
@@ -10,7 +11,7 @@ import type { AgentRoute } from './gateway';
 
 const contexts = new DesktopContextManager();
 
-export function desktopRoute(model: string, label: string, expectedMode?:DesktopMode): AgentRoute {
+export function desktopRoute(model: string, label: string, expectedMode?:DesktopMode, selection:DesktopSelection={}): AgentRoute {
   const workspace = vscode.workspace.workspaceFile?.toString() ??
       vscode.workspace.workspaceFolders?.map(folder => folder.uri.toString()).join('|') ?? 'no-folder';
   return {
@@ -20,7 +21,8 @@ export function desktopRoute(model: string, label: string, expectedMode?:Desktop
       const config = vscode.workspace.getConfiguration('lv24.desktop');
       const legacyLevel=config.get<string>('reasoningLevel','2');
       const level = expectedMode?config.get<string>(expectedMode+'ReasoningLevel','inherit'):legacyLevel;
-      const effective=level==='inherit'?legacyLevel:level;
+      const selectedLevel=selection.reasoning??'inherit';
+      const effective=selectedLevel==='inherit'?(level==='inherit'?legacyLevel:level):selectedLevel;
       const reasoningLevel: ReasoningLevel = effective === 'current' ? 'current' : ['0','1','2','3'].includes(effective) ? Number(effective) as 0|1|2|3 : 2;
       const seconds = config.get<number>('timeoutSeconds',300);
       const overrides = config.get<Record<string,unknown>>('contextBudgets',{}) ?? {};
@@ -34,15 +36,17 @@ export function desktopRoute(model: string, label: string, expectedMode?:Desktop
       let metrics:ContextMetrics|undefined;
       try {
         await runChatGptUiPrompt(request.prompt, label, request.signal, true, {
-          expectedMode, reasoningLevel, timeoutMs: Math.min(1800,Math.max(30,seconds))*1000,
+          expectedMode, reasoningLevel, autoDetectMode:config.get<boolean>('autoDetectMode',true), autoSwitchMode:config.get<boolean>('autoSwitchMode',true), autoNavigateHome:config.get<boolean>('autoNavigateHome',false), timeoutMs: Math.min(1800,Math.max(30,seconds))*1000,
           stream: config.get<boolean>('stream',true), onText: request.emit,
           plan(mode,state) {
             scope = JSON.stringify([workspace,model,mode,reasoningLevel,policy]);
             const budget=budgetFor(expectedMode?modelSuffix(label):model.replace(/^(ui-|chatgpt-web-)/,''),mode,overrides,threshold);
+            if(selection.context!==undefined){budget.limit=selection.context;budget.reserve=selection.reserve??budget.reserve;}
+            budget.adaptive=config.get<boolean>('adaptiveContext',true);
             plan = contexts.plan(scope,request.transcript,state,budget,policy,reuse);
-            metrics={mode,model,used:plan.estimatedUsed??plan.inputTokens,...budget,omitted:plan.omitted,reuse:plan.reuse,reason:plan.reason};
+            metrics={mode,model,used:plan.estimatedUsed??plan.inputTokens,...budget,reserve:plan.responseReserve??budget.reserve,inputCeiling:plan.inputCeiling,reasoning:String(reasoningLevel),omitted:plan.omitted,reuse:plan.reuse,reason:plan.reason};
             if(request.diagnosticId)diagnostics.context(request.diagnosticId,metrics);
-            log('Desktop context: '+plan.reason+', estimated input tokens='+plan.inputTokens+', omitted entries='+plan.omitted);
+            log('Desktop context: '+plan.reason+', budget='+budget.limit+', estimated input tokens='+plan.inputTokens+', reasoning='+reasoningLevel+', omitted entries='+plan.omitted);
             return plan;
           },
           onComplete(_mode,state,answer) {

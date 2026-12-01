@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { lastUserText, toTranscript, textOf } from '../message';
 import { isTitleRequest, titleFromRequest, buildPrompt, type TranscriptMessage } from '../ui/prompt';
 import { errorMessage, log } from '../log';
+import { estimateTokens } from './token-budget';
 import { diagnostics } from './diagnostics-state';
 import { RequestCoordinator } from './request-coordinator';
 import { SessionManager } from './session-manager';
@@ -111,7 +112,7 @@ export class AgentGateway implements vscode.Disposable {
 
   tokenCount(value: string | vscode.LanguageModelChatRequestMessage): number {
     const text = typeof value === 'string' ? value : textOf(value);
-    return Math.max(1, Math.ceil(text.length / 4));
+    return estimateTokens(text);
   }
 
   dispose(): void {

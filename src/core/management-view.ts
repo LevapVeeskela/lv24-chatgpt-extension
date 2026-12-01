@@ -2,6 +2,10 @@ import * as vscode from 'vscode';
 import { diagnostics, type RunSnapshot } from './diagnostics-state';
 import { probeConnections } from './connection-probe';
 import { workspaceIdentity } from './workspace-memory';
+import type { DesktopCatalogStore } from './desktop-catalog';
+import { baselineModels,modelSuffix } from '../ui/catalog';
+import { budgetFor } from './desktop-context';
+import { contextChoices,labelTokens,validContext } from './context-window-registry';
 import type { TaskJournal } from './task-journal';
 
 class Row extends vscode.TreeItem {
@@ -22,10 +26,10 @@ function runRow(r:RunSnapshot):Row{
  ],n.role+' · '+n.state,statusIcon(n.state)));
  if(r.context){
   const c=r.context;
-  const ceiling=Math.floor(c.limit*c.threshold)-c.reserve;
+  const ceiling=c.inputCeiling??Math.floor(c.limit*c.threshold)-c.reserve;
   children.push(new Row('Estimated Desktop context',[
    new Row('Budget',[],String(c.limit)),new Row('Input rotation ceiling',[],String(ceiling)),
-   new Row('Response reserve',[],String(c.reserve)),new Row('History entries omitted/excerpted',[],String(c.omitted)),
+   new Row('Response reserve',[],String(c.reserve)),new Row('Reasoning',[],c.reasoning??'Current'),new Row('History entries omitted/excerpted',[],String(c.omitted)),
    new Row('Decision',[],c.reason)
   ],c.used+' / '+c.limit+' est. tokens · '+c.mode,'dashboard'));
  }
@@ -74,6 +78,7 @@ export class ManagementView implements vscode.TreeDataProvider<Row>,vscode.Dispo
     new Row('Chat reasoning',[],config.get<string>('desktop.chatReasoningLevel','inherit'),'gear','lv24.management.reasoning'),
     new Row('Work reasoning',[],config.get<string>('desktop.workReasoningLevel','inherit'),'gear','lv24.management.reasoning'),
     new Row('Refresh model catalogs',[],undefined,'refresh','lv24-codex-chatgpt.refreshModels'),
+    new Row('Model context budget',[],undefined,'dashboard','lv24.management.contextBudget'),
     new Row('Context rotation threshold',[],Math.round(config.get<number>('desktop.rotationThreshold',0.75)*100)+'%','dashboard','lv24.management.rotation'),
     new Row('All extension settings',[],undefined,'settings-gear','lv24.management.settings')
    ],undefined,'settings-gear'),
@@ -110,7 +115,7 @@ export class ManagementView implements vscode.TreeDataProvider<Row>,vscode.Dispo
  }
  dispose(){this.disposed=true;this.probe?.abort();clearInterval(this.timer);this.unsubscribe();this.listeners.forEach(x=>x.dispose());this.emitter.dispose();}
 }
-export function registerManagement(context:vscode.ExtensionContext,journal:TaskJournal){
+export function registerManagement(context:vscode.ExtensionContext,journal:TaskJournal,catalog?:DesktopCatalogStore){
  const view=new ManagementView(journal);
  const register=(id:string,run:()=>unknown)=>context.subscriptions.push(vscode.commands.registerCommand('lv24.management.'+id,run));
  context.subscriptions.push(view,vscode.window.registerTreeDataProvider('lv24.management',view));
@@ -129,6 +134,22 @@ export function registerManagement(context:vscode.ExtensionContext,journal:TaskJ
  register('concurrency',async()=>{
   const value=await vscode.window.showQuickPick(['1','2','3','4'],{title:'Maximum parallel analysts'});
   if(value!==undefined)await cfg().update('orchestration.concurrency',Number(value),vscode.ConfigurationTarget.Global);
+ });
+ register('contextBudget',async()=>{
+  const mode=await vscode.window.showQuickPick(['chat','work'] as const,{title:'Select Desktop mode'});
+  if(mode!=='chat'&&mode!=='work')return;
+  const label=await vscode.window.showQuickPick((catalog?.view(mode).models??baselineModels(mode)).filter(m=>!m.disabled).map(m=>m.label),{title:'Select model context budget'});
+  if(!label)return;
+  const key=mode+':'+modelSuffix(label);
+  const overrides=cfg().get<Record<string,unknown>>('desktop.contextBudgets',{})??{};
+  const budget=budgetFor(modelSuffix(label),mode,overrides);
+  const values=contextChoices(budget.limit).map(n=>({label:labelTokens(n)+' estimated tokens',description:n===budget.limit?'Current':undefined,value:n}));
+  const choice=await vscode.window.showQuickPick([...values,{label:'Custom budget…',description:'2,048–1,000,000 estimated tokens',value:0},{label:'Reset override',description:'Use default budget',value:-1}],{title:'Context budget — not a verified upstream model limit'});
+  if(!choice)return;
+  if(choice.value===-1){const next={...overrides};delete next[key];await cfg().update('desktop.contextBudgets',next,vscode.ConfigurationTarget.Global);return;}
+  let n=choice.value;
+  if(!n){const raw=await vscode.window.showInputBox({title:'Estimated total context tokens',value:String(budget.limit),validateInput:v=>validContext(Number(v))?undefined:'Enter an integer from 2048 to 1000000.'});if(raw===undefined)return;n=Number(raw);}
+  if(validContext(n))await cfg().update('desktop.contextBudgets',{...overrides,[key]:n},vscode.ConfigurationTarget.Global);
  });
  register('rotation',async()=>{
   const value=await vscode.window.showQuickPick(['50','60','70','75','80','90'],{title:'Estimated context rotation threshold (%)'});

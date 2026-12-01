@@ -49,3 +49,8 @@ No regression in existing transports, cancellation and isolated contexts. New be
 Four vendors are registered: existing Codex and ChatGPT vendor IDs, plus Work and Orchestrator. Do not advertise legacy aliases twice. Desktop catalog snapshots contain only picker labels, notices and timestamps; cache separately per mode. Never switch the Desktop mode automatically or inspect a busy/draft composer. Revalidate exact mode/model before submission. CLI and App Server catalogs must follow the selected transport; no fabricated static fallback. Hidden legacy routes are compatibility only.
 
 Desktop may advertise previously observed baseline labels only when no verified snapshot exists, with explicit unverified metadata. Never treat the baseline as successful discovery; verified catalogs override it entirely.
+
+
+## Model settings and mode navigation (0.9.5)
+
+Keep vendor/model IDs stable. Validate native modelConfiguration/contextSize and reasoningEffort, with modelOptions compatibility. ContextSize is estimated input; add advertised reserve to recover total. The rotation ceiling is separate. Never claim verified server capacity or private token counts. Prefer exact mode menu, then explicitly opted-in return control only if idle; verify the target mode and composer before submission. No generic Back, cached-mode inference, auto-switch during discovery, or retries after submission. Native picker metadata is experimental; the sidebar remains the stable fallback.

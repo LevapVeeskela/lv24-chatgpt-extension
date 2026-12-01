@@ -19,9 +19,9 @@ export function activate(context: vscode.ExtensionContext): void {
   const journal = new TaskJournal(context.workspaceState);
   const gateway = new AgentGateway(journal);
   registerMemoryCommands(context,journal);
-  registerManagement(context,journal);
   const codexProvider = new CodexChatProvider(gateway);
   const catalog = new DesktopCatalogStore(context.globalState);
+  registerManagement(context,journal,catalog);
   const uiProvider = new ChatGptUiProvider(gateway,catalog,'chat');
   const workProvider = new ChatGptUiProvider(gateway,catalog,'work');
   const orchestratorProvider = new OrchestratorProvider(gateway);

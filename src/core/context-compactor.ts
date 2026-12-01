@@ -20,11 +20,14 @@ export function compactContext(messages: readonly TranscriptMessage[], max: numb
     if(entry.role==='user'||!groups.length)groups.push([entry]);
     else groups.at(-1)!.push(entry);
   }
-  for(let i=groups.length-1;i>=0;i--){
-    const candidate=[...groups[i],...selected];
-    if(estimateTokens(make(candidate,history.length-candidate.length))>max)break;
-    selected.unshift(...groups[i]);
+  // Bound the number of full-history encodings as context size grows.
+  let low=0,high=groups.length;
+  while(low<high){
+    const n=Math.ceil((low+high)/2);
+    const candidate=groups.slice(groups.length-n).flat();
+    if(estimateTokens(make(candidate,history.length-candidate.length))<=max)low=n;else high=n-1;
   }
+  if(low)selected.push(...groups.slice(groups.length-low).flat());
   // A very large last exchange must not erase a small recent assistant result.
   if(!selected.length&&history.length){
     const tail=history.at(-1)!;
@@ -49,6 +52,14 @@ export function compactContext(messages: readonly TranscriptMessage[], max: numb
       if(estimateTokens(make(withExcerpts(),omitted))<=max)break;
       excerpts.delete(entry);
     }
+  }
+  for(const entry of [...new Set([...missing.slice(0,4),...missing.slice(-8)])]){
+    if(excerpts.has(entry))continue;
+    const lines=entry.text.split(/\r?\n/).filter(line=>/\b(?:must|never|decision|constraint|architecture|test|commit|branch|TODO|PASS|FAIL)\b|решени|обязательн|не удаля|тест|коммит|ветк|必须|禁止|决定|测试|分支/i.test(line));
+    if(!lines.length)continue;
+    const literal=lines.slice(0,4).map(line=>Array.from(line).slice(0,300).join('')).join('\n');
+    excerpts.set(entry,{role:entry.role,text:'[Selected literal earlier lines; context omitted] '+literal});
+    if(estimateTokens(make(withExcerpts(),omitted))>max)excerpts.delete(entry);
   }
   const prompt=make(withExcerpts(),omitted);
   if(estimateTokens(prompt)>max)throw Error('Current request leaves no room for the context handoff marker.');

@@ -101,7 +101,7 @@ test('provider returns separated models immediately even with pending discovery'
  Module._load=function(id,...args){
   if(id==='vscode')return vscode;
   if(id==='../core/gateway')return {};
-  if(id==='../core/desktop-route')return {desktopRoute:(model,label,mode)=>({model,label,mode})};
+  if(id==='../core/desktop-route')return {desktopRoute:(model,label,mode,selection)=>({model,label,mode,selection})};
   return original.call(this,id,...args);
  };
  let Provider;
@@ -120,7 +120,11 @@ test('provider returns separated models immediately even with pending discovery'
   assert.ok(models.every(m=>m.id.startsWith('chatgpt-web-')));
   assert.ok(workModels.every(m=>m.id.startsWith('chatgpt-work-')));
   await chat.provideLanguageModelChatResponse(models[0],[],{},undefined,token);
-  assert.deepEqual(routed,{model:'chatgpt-web-gpt-6.2',label:'GPT-6.2',mode:'chat'});
+  assert.deepEqual(routed,{model:'chatgpt-web-gpt-6.2',label:'GPT-6.2',mode:'chat',selection:{}});
+  const schema=models[0].configurationSchema.properties;
+  assert.equal(schema.contextSize.group,'tokens');
+  await chat.provideLanguageModelChatResponse(models[0],[],{modelConfiguration:{contextSize:512000-8192,reasoningEffort:'1'}},undefined,token);
+  assert.deepEqual(routed.selection,{context:512000,reserve:8192,reasoning:'1'});
   resolve(make('chat',['GPT-6.2']));
   await catalog.refresh();
   assert.equal((await chat.provideLanguageModelChatInformation({},token)).length,1);

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 export type RunStatus='queued'|'running'|'completed'|'failed'|'cancelled';
-export interface ContextMetrics { mode:string; model:string; used:number; limit:number; reserve:number; threshold:number; omitted:number; reuse:boolean; reason:string }
+export interface ContextMetrics { mode:string; model:string; used:number; limit:number; reserve:number; threshold:number; inputCeiling?:number; reasoning?:string; omitted:number; reuse:boolean; reason:string }
 export interface GraphNode { id:string; role:'analysis'|'review'; dependsOn:readonly string[]; state:'waiting'|'started'|'completed'|'failed' }
 export interface RunSnapshot { id:string; transport:string; model:string; status:RunStatus; startedAt:number; endedAt?:number; stage?:string; nodes:GraphNode[]; context?:ContextMetrics }
 export interface ConnectionSnapshot { checkedAt:number; desktop:'available'|'unavailable'|'unknown'; codex:'available'|'unavailable'|'unknown'; repository:'desktop'|'github'|'unverified'|'unknown'; desktopMcp:boolean; githubMcp:boolean; detail:string }

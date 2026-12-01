@@ -39,5 +39,11 @@
   "setting.lv24.orchestration.writerModel": "写入阶段的 Codex 模型标识，必须对账户可用。",
   "setting.lv24.orchestration.concurrency": "最大并行分析智能体数；写入智能体始终仅一个且需单独批准。",
   "setting.lv24.desktop.chatReasoningLevel": "Chat 推理档位：0–2。inherit 使用通用桌面设置。",
-  "setting.lv24.desktop.workReasoningLevel": "Work 推理档位：0–3。inherit 使用通用桌面设置。"
+  "setting.lv24.desktop.workReasoningLevel": "Work 推理档位：0–3。inherit 使用通用桌面设置。",
+  "setting.lv24.desktop.nativeModelPicker": "实验性原生模型上下文与推理设置。宿主不支持时禁用并使用 LV24 设置。",
+  "setting.lv24.desktop.adaptiveContext": "根据最近验证的输出长度调整响应预留。",
+  "setting.lv24.desktop.autoDetectMode": "根据明确控件或已验证的模型菜单检测桌面模式。",
+  "setting.lv24.desktop.autoSwitchMode": "请求前仅在空闲时通过已验证菜单切换桌面模式。",
+  "setting.lv24.desktop.autoNavigateHome": "选择允许在空闲界面通过准确可见的返回控件回到 ChatGPT，不使用通用返回按钮。",
+  "command.lv24.management.contextBudget": "配置模型上下文预算"
 }

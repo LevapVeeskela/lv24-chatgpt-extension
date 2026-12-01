@@ -30,7 +30,7 @@ Requirements: VS Code 1.146+; trusted local workspace; an authorized, signed-in 
 2. In VS Code run **Extensions: Install from VSIX...**, or:
 
 ```powershell
-code --install-extension .\lv24-codex-chatgpt-0.9.4.vsix --force
+code --install-extension .\lv24-codex-chatgpt-0.9.5.vsix --force
 ```
 
 3. Reload VS Code, open a trusted project, and open **LV24 Agents** in the Activity Bar.
@@ -116,3 +116,14 @@ On VS Code 1.148.0, installing the VSIX may emit Node.js DEP0169 (legacy url.par
 The four providers are separate: ChatGPT (normal Desktop), ChatGPT Work (Work Desktop), Codex (dynamic CLI or App Server catalog), and LV24 Orchestrator (Analysis/Implementation). Desktop reads the actual idle model picker, including availability notices; it does not send a prompt, switch modes or list disabled items. Open each Desktop mode manually at least once and run **LV24: Refresh Models** to discover its catalog. The other mode retains the last verified snapshot, marked last detected; an undiscovered mode shows previously observed labels marked unverified. Every new Desktop selection checks the exact mode and model before sending. Old hidden aliases can still be routed where safe; if your old selection is unavailable, select the new provider. Chat and Work have independent reasoning settings (inherit/current/positions 0–2 or 0–3 respectively) and mode:model context budgets. Codex catalogs come from the selected transport; App Server model/list does not supply context size, so its advertised token budgets are estimates. No static fallback catalog is advertised on a fresh failure.
 
 If live discovery fails, cached labels remain visible; on a clean install the previously observed baseline is shown as unverified. No availability is implied. A successful live catalog replaces the baseline, including model removals. Refresh Models reports discovery failure instead of implying success.
+
+
+## Model picker and adaptive context (0.9.5)
+
+Use the arrow beside a ChatGPT or ChatGPT Work model. Compatible VS Code hosts can expose native **Context Size (LV24 estimate)** and **Thinking Effort** choices. Total-budget presets: 16K, 24K, 32K, 48K, 64K, 128K, 256K, 400K, 512K. For a custom total budget (2,048–1,000,000), use LV24: Configure Model Context Budget in the command palette or the Settings section of LV24 Agents. The native contextSize field represents the input allowance; the advertised response reserve is added to obtain the selected total. These are operational estimates, not verified upstream limits. The provider advertises the selectable maximum independently of its rotation threshold. Conservative default budgets remain unchanged. If native controls are unavailable, disable lv24.desktop.nativeModelPicker and use the LV24 settings and per-mode reasoning controls. The native metadata uses the evolving chatProvider API; verified on the installed 1.148.0 host implementation, but visual picker E2E is not established.
+
+The o200k_base tokenizer estimates normal text with a safety margin, with a conservative fallback for very large/pathological input. The actual private model tokenizer and server-side compaction remain unknown. Adaptive context reserve can grow according to a verified previous response; the current request is preserved, and context handoff retains marked literal decisions/test excerpts where space permits. Diagnostics show the estimated usage, configured total, effective input ceiling, reserve and reasoning.
+
+Mode Manager: lv24.desktop.autoDetectMode and lv24.desktop.autoSwitchMode default to true. lv24.desktop.autoNavigateHome is opt-in because navigation from an unknown screen cannot guarantee absence of hidden activity. A recognizable live model picker can identify Chat/Work without the mode switcher. Exact visible mode choices and an idle screen are required; a return control is never treated as proof of mode change. No generic Back/history navigation, no automatic switching during catalog discovery. Live ChatGPT–Codex–ChatGPT round trip was verified on the top-level mode selector. Work was not offered by the tested menu; navigation inside a task without the selector is not yet live verified. Codex App Server remains independent.
+
+Opt-in navigation smoke, no generation: node scripts/smoke-mode-manager.cjs --codex-roundtrip (requires idle Desktop).

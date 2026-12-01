@@ -39,5 +39,11 @@
   "setting.lv24.orchestration.writerModel": "Codex model slug for the writer stage. Must be available to your account.",
   "setting.lv24.orchestration.concurrency": "Maximum concurrent analytical workers; writer is always single and separately approved.",
   "setting.lv24.desktop.chatReasoningLevel": "Chat reasoning position; inherit uses the existing Desktop setting. Chat supports 0–2.",
-  "setting.lv24.desktop.workReasoningLevel": "Work reasoning position; inherit uses the existing Desktop setting. Work supports 0–3."
+  "setting.lv24.desktop.workReasoningLevel": "Work reasoning position; inherit uses the existing Desktop setting. Work supports 0–3.",
+  "setting.lv24.desktop.nativeModelPicker": "Experimental native per-model Context Size and Thinking Effort controls. Disable if the host does not support them; use LV24 settings instead.",
+  "setting.lv24.desktop.adaptiveContext": "Adapt the Desktop response reserve to recent verified output length.",
+  "setting.lv24.desktop.autoDetectMode": "Detect Desktop mode from explicit controls or a verified model picker.",
+  "setting.lv24.desktop.autoSwitchMode": "Switch Desktop mode using a verified idle mode menu before a request.",
+  "setting.lv24.desktop.autoNavigateHome": "Opt in to navigating back to ChatGPT using an exact visible return control on an idle screen. Never use a generic Back button.",
+  "command.lv24.management.contextBudget": "Configure Model Context Budget"
 }

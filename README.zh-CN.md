@@ -30,7 +30,7 @@
 2. 在 VS Code 执行 **Extensions: Install from VSIX...**，或运行：
 
 ```powershell
-code --install-extension .\lv24-codex-chatgpt-0.9.4.vsix --force
+code --install-extension .\lv24-codex-chatgpt-0.9.5.vsix --force
 ```
 
 3. 重新加载 VS Code，打开受信任的项目，并进入 Activity Bar 中的 **LV24 Agents**。
@@ -112,3 +112,14 @@ VS Code 1.148.0 安装 VSIX 时可能产生 Node.js DEP0169（旧版 url.parse()
 四个独立提供者：ChatGPT（普通桌面模式）、ChatGPT Work、Codex（动态 CLI/App Server 目录）与 LV24 Orchestrator（Analysis/Implementation）。Desktop 读取空闲状态下真实的模型选择菜单及可用性通知，不发送请求、不切换模式，也不显示禁用项。请手动打开每种桌面模式至少一次，并执行 **LV24: Refresh Models**。另一模式保留最近一次验证的目录并标记为 last detected；未发现的模式显示以前观察到的模型，并标记为未验证。提交前核对准确的模式和模型。旧隐藏别名仅在安全时继续可用；若旧选择不可用，请重新选择提供者。Chat 与 Work 分别设置推理档位（inherit/current/0–2 或 0–3）和 mode:model 上下文预算。Codex 目录来自所选传输；App Server model/list 不提供上下文长度，因此预算为估算值。首次发现失败时不显示静态备用目录。
 
 实时发现失败时保留缓存；首次安装显示以前观察到的模型，但不保证可用。成功发现后替换初始目录，包括删除已移除的模型。Refresh Models 会报告发现失败。
+
+
+## 模型菜单与自适应上下文（0.9.5）
+
+点击 ChatGPT 或 ChatGPT Work 模型右侧箭头。兼容的 VS Code 可显示原生 **Context Size (LV24 estimate)** 和 **Thinking Effort** 选项。总预算预设：16K、24K、32K、48K、64K、128K、256K、400K、512K。通过 LV24 配置模型上下文预算或 LV24 Agents 侧栏的 Settings 可自定义 2,048–1,000,000。contextSize 表示输入预算，加声明的响应预留即为总预算。这些是运行估计，并非官方模型容量。可选最大值与内部轮换阈值独立，默认保守预算不变。不兼容时关闭 lv24.desktop.nativeModelPicker，使用 LV24 设置与各模式推理设置。原生字段属于仍在演进的 chatProvider API；已核实本机 VS Code 1.148.0 宿主实现，尚未完成可视界面 E2E。
+
+使用 o200k_base 和安全余量估算普通文本令牌，对极大或异常输入采用保守回退。实际私有分词器和服务器压缩不可见。自适应预留根据最近验证的回答调整；保留当前请求，空间允许时保留明确标记的决策与测试原文摘录。诊断显示估算用量、总预算、有效输入上限、预留及推理档位。
+
+Mode Manager：autoDetectMode 和 autoSwitchMode 默认开启。autoNavigateHome 需主动启用，因为未知界面无法保证没有隐藏任务。缺少切换器时通过可识别实时模型菜单确定 Chat/Work。仅在空闲界面选择准确可见的模式项，返回操作并不代表模式切换成功。不使用通用返回/历史导航，刷新目录不会切换模式。已通过顶部模式菜单验证 ChatGPT–Codex–ChatGPT 往返；测试菜单未提供 Work，尚未验证缺少切换器的任务界面。Codex App Server 独立运行。
+
+不生成回答的可选诊断：node scripts/smoke-mode-manager.cjs --codex-roundtrip（桌面须空闲）。

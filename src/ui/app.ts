@@ -3,7 +3,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
 import { CdpClient, getChatGptTarget } from './cdp';
-import { parseDesktopMode, normalizePickerModels, type DesktopMode, type DesktopCatalog } from './catalog';
+import { normalizePickerModels, type DesktopMode, type DesktopCatalog } from './catalog';
+import { DesktopModeManager, inferPickerMode, parseScreenMode, type ModeOptions, type PickerEvidence } from './mode-manager';
 import { inspectResponse, ResponseTracker, type ResponseSnapshot } from './response';
 
 const execFileAsync = promisify(execFile);
@@ -133,14 +134,10 @@ async function pressEscape(client: CdpClient): Promise<void> {
   await client.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
 }
 
-async function currentMode(client: CdpClient): Promise<DesktopMode> {
-  const mode = parseDesktopMode(await client.evaluate<string>("(() => {const b=Array.from(document.querySelectorAll(\'button\')).filter(b=>b.getClientRects().length&&/переключить режим|switch mode|current mode/i.test(b.getAttribute(\'aria-label\')||\'\'));return b.length===1?b[0].getAttribute(\'aria-label\')||\'\':\'\';})()"));
-  if (!mode) throw Error("ChatGPT Desktop mode is unknown or Codex. Select ChatGPT or Work.");
-  return mode;
-}
-async function openModelPicker(client: CdpClient): Promise<void> {
+async function openModelPicker(client: CdpClient, onOpen?:()=>void): Promise<void> {
   const point = await client.evaluate<Point | null>("(() => {const b=Array.from(document.querySelectorAll(\'button\')).filter(b=>b.getClientRects().length&&/выбрать модель chatgpt|select chatgpt model/i.test(b.getAttribute(\'aria-label\')||\'\'));if(b.length!==1)return null;const r=b[0].getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()");
   if (!point) throw Error("ChatGPT model picker was not uniquely found.");
+  onOpen?.();
   await clickPoint(client,point);
   const deadline=Date.now()+5000;
   while(Date.now()<deadline){
@@ -151,22 +148,104 @@ async function openModelPicker(client: CdpClient): Promise<void> {
   throw Error("ChatGPT model picker did not open.");
 }
 
-export async function inspectDesktopCatalog():Promise<DesktopCatalog>{
-  if(bridgeBusy)throw Error("Desktop bridge busy.");
-  bridgeBusy=true;let client:CdpClient|undefined;let opened=false;
-  try{
-    client=await CdpClient.connect(DEBUG_PORT);
-    const mode=await currentMode(client);
-    const state=await snapshot(client);
-    const busy=await client.evaluate<boolean>("Array.from(document.querySelectorAll(\'[role=menu],[role=dialog],[role=alertdialog],.ProseMirror[contenteditable=true]\')).some(e=>e.getClientRects().length&&(!e.matches(\'.ProseMirror\')||!!e.innerText.trim()))");
-    if(state.streaming||busy)throw Error("Desktop is busy or has a draft.");
-    opened=true;await openModelPicker(client);
-    const data=await client.evaluate<{rows:unknown;max:number}>("(() => {const m=Array.from(document.querySelectorAll(\'[role=menu]\')).filter(e=>e.getClientRects().length&&e.querySelector(\'[data-model-picker-power-slider]\'));if(m.length!==1)throw Error(\'Ambiguous picker\');return {rows:Array.from(m[0].querySelectorAll(\'[role=menuitemradio]\')).filter(e=>e.getClientRects().length).map(e=>({text:e.innerText,disabled:e.getAttribute(\'aria-disabled\')===\'true\'||e.hasAttribute(\'disabled\')})),max:Number(m[0].querySelector(\'[role=slider]\')?.getAttribute(\'aria-valuemax\'))};})()");
-    if(await currentMode(client)!==mode||![2,3].includes(data.max))throw Error("Desktop mode or reasoning changed during discovery.");
-    return {mode,models:normalizePickerModels(data.rows),reasoningMax:data.max,checkedAt:Date.now()};
-  }finally{if(opened&&client)await pressEscape(client).catch(()=>{});client?.close();bridgeBusy=false;}
+async function explicitMode(client:CdpClient){
+ const label=await client.evaluate<string>("(() => {const b=Array.from(document.querySelectorAll('button')).filter(b=>b.getClientRects().length&&/переключить режим|switch mode|current mode/i.test(b.getAttribute('aria-label')||''));return b.length===1?b[0].getAttribute('aria-label')||'':'';})()");
+ return parseScreenMode(label);
 }
 
+// Only inspect visible UI state; never read authentication or internal app stores.
+async function navigationSafe(client:CdpClient,ownDraft?:string):Promise<boolean>{
+ const state=await snapshot(client);
+ if(state.streaming)return false;
+ return client.evaluate<boolean>(`(() => {
+  const visible=e=>e.getClientRects().length>0;
+  const active=Array.from(document.querySelectorAll('[role=menu],[role=dialog],[role=alertdialog],[role=progressbar],[aria-busy=true]')).some(visible);
+  if(active)return false;
+  const buttons=Array.from(document.querySelectorAll('button')).filter(visible);
+  if(buttons.some(b=>/^(?:Stop|Stop generating|Stop response|Interrupt|Cancel task|Cancel generation|Approve|Approve once|Allow once|Остановить|Остановить генерацию|Остановить ответ|Прервать|Отменить задачу|Одобрить|Разрешить один раз)$/i.test((b.getAttribute('aria-label')||b.innerText||'').trim())&&!b.disabled&&b.getAttribute('aria-disabled')!=='true'))return false;
+  if(buttons.some(b=>/remove attachment|remove file|удалить вложение|удалить файл/i.test(b.getAttribute('aria-label')||'')))return false;
+  const edits=Array.from(document.querySelectorAll('[contenteditable=true],textarea,input[type=text],input[type=search]')).filter(visible);
+  const expected=${JSON.stringify(ownDraft?.replace(/\r\n/g,'\n').trim()??'')};
+  let owned=0;
+  for(const e of edits){
+   const text=e.matches('.ProseMirror')&&Array.from(e.children).every(x=>x.tagName==='P')?Array.from(e.children).map(x=>x.textContent||'').join('\\n'):(e.value??e.innerText??'');
+   if(!text.trim())continue;
+   if(e.matches('.ProseMirror')&&expected&&text.replace(/\\r\\n/g,'\\n').trim()===expected){owned++;continue;}
+   return false;
+  }
+  if(expected&&owned!==1)return false;
+  return true;
+ })()`);
+}
+async function readPicker(client:CdpClient):Promise<PickerEvidence>{
+ const data=await client.evaluate<{rows:unknown;max:number}>("(() => {const m=Array.from(document.querySelectorAll('[role=menu]')).filter(e=>e.getClientRects().length&&e.querySelector('[data-model-picker-power-slider]'));if(m.length!==1)throw Error('Ambiguous picker');return {rows:Array.from(m[0].querySelectorAll('[role=menuitemradio]')).filter(e=>e.getClientRects().length).map(e=>({text:e.innerText,disabled:e.getAttribute('aria-disabled')==='true'||e.hasAttribute('disabled')})),max:Number(m[0].querySelector('[role=slider]')?.getAttribute('aria-valuemax'))};})()");
+ if(![2,3].includes(data.max))throw Error('Unsupported reasoning slider.');
+ return {models:normalizePickerModels(data.rows),reasoningMax:data.max};
+}
+async function inspectPicker(client:CdpClient,ownDraft?:string):Promise<PickerEvidence>{
+ if(!await navigationSafe(client,ownDraft))throw Error('Desktop is busy or has a draft.');
+ // Only dismiss a menu opened by this operation; do not dismiss user dialogs.
+ let opened=false;
+ try{await openModelPicker(client,()=>{opened=true;});return await readPicker(client);}
+ finally{if(opened)await pressEscape(client).catch(()=>{});}
+}
+function modeManager(client:CdpClient,options:ModeOptions):DesktopModeManager{
+ return new DesktopModeManager({
+  explicitMode:()=>explicitMode(client),inspectPicker:draft=>inspectPicker(client,draft),safeToNavigate:()=>navigationSafe(client),
+  async returnToChat(){
+   const point=await client.evaluate<Point|null>("(() => {const b=Array.from(document.querySelectorAll('button')).filter(b=>b.getClientRects().length&&!b.disabled&&b.getAttribute('aria-disabled')!=='true'&&/^(Назад в ChatGPT|Back to ChatGPT)$/i.test((b.getAttribute('aria-label')||'').trim()));if(b.length!==1)return null;const r=b[0].getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()");
+   if(!point||!await navigationSafe(client))return false;
+   await clickPoint(client,point);return true;
+  },
+  async chooseMode(mode){
+   if(!await navigationSafe(client))return false;
+   const point=await client.evaluate<Point|null>("(() => {const b=Array.from(document.querySelectorAll('button')).filter(b=>b.getClientRects().length&&!b.disabled&&b.getAttribute('aria-disabled')!=='true'&&/переключить режим|switch mode|current mode/i.test(b.getAttribute('aria-label')||''));if(b.length!==1)return null;const r=b[0].getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()");
+   if(!point)return false;
+   await clickPoint(client,point);let selected=false;
+   try{
+    await sleep(350);
+    const target=mode==='chat'?['ChatGPT']:['Work','ChatGPT Work'];
+    const choice=await client.evaluate<Point|null>(`(() => {
+     const menus=Array.from(document.querySelectorAll('[role=menu]')).filter(m=>m.getClientRects().length);
+     if(menus.length!==1||menus[0].querySelector('[data-model-picker-power-slider]'))return null;
+     const choices=Array.from(menus[0].querySelectorAll('[role=menuitem],[role=menuitemradio]')).filter(e=>e.getClientRects().length&&!e.hasAttribute('disabled')&&e.getAttribute('aria-disabled')!=='true'&&${JSON.stringify(target)}.includes((e.innerText||'').trim().split('\\n')[0].trim()));
+     if(choices.length!==1)return null;
+     const r=choices[0].getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};
+    })()`);
+    if(!choice)return false;
+    await clickPoint(client,choice);selected=true;return true;
+   }finally{if(!selected)await pressEscape(client).catch(()=>{});}
+  },
+  async waitForMode(mode,signal){
+   const deadline=Date.now()+8000;
+   let stable=0;
+   while(Date.now()<deadline){
+    signal.throwIfAborted();
+    const ready=await client.evaluate<boolean>("Array.from(document.querySelectorAll('button')).filter(b=>b.getClientRects().length&&/выбрать модель chatgpt|select chatgpt model/i.test(b.getAttribute('aria-label')||'')).length===1");
+    if(await explicitMode(client)===mode&&ready&&(await snapshot(client)).composerReady){if(++stable>=3)return true;}else stable=0;
+    await sleep(400);
+   }
+   if(options.autoDetectMode!==false){try{return inferPickerMode(await inspectPicker(client))===mode;}catch{}}
+   return false;
+  }
+ },options);
+}
+export async function inspectDesktopCatalog():Promise<DesktopCatalog>{
+ if(bridgeBusy)throw Error('Desktop bridge busy.');
+ bridgeBusy=true;let client:CdpClient|undefined;
+ try{
+  client=await CdpClient.connect(DEBUG_PORT);
+  const before=await explicitMode(client);
+  if(before==='codex')throw Error('Desktop is in Codex mode.');
+  const data=await inspectPicker(client);
+  const after=await explicitMode(client);
+  const inferred=inferPickerMode(data);
+  const mode=after??inferred;
+  if(!mode||mode==='codex'||before&&before!==mode||inferred&&inferred!==mode)throw Error('Desktop mode could not be verified.');
+  if((mode==='chat'&&data.reasoningMax!==2)||(mode==='work'&&data.reasoningMax!==3))throw Error('Reasoning range conflicts with mode.');
+  return {mode,models:[...data.models],reasoningMax:data.reasoningMax,checkedAt:Date.now()};
+ }finally{client?.close();bridgeBusy=false;}
+}
 export type ReasoningLevel = 'current' | 0 | 1 | 2 | 3;
 async function setReasoning(client: CdpClient, level: ReasoningLevel): Promise<void> {
   if (level === 'current') return;
@@ -211,23 +290,36 @@ async function selectModel(client: CdpClient, label: string): Promise<void> {
   await sleep(500);
 }
 
-export async function ensureModelAndEffort(client: CdpClient, label: string, level: ReasoningLevel = 2): Promise<void> {
+export async function ensureModelAndEffort(client: CdpClient, label: string, level: ReasoningLevel = 2, mode?:DesktopMode): Promise<void> {
+  let opened=false;
+  if(!await navigationSafe(client))throw Error('Desktop is busy before model selection.');
   try {
-    await openModelPicker(client);
+    await openModelPicker(client,()=>{opened=true;});
+    if(mode&&(await readPicker(client)).reasoningMax!==(mode==='chat'?2:3))throw Error('Model picker mode conflicts with requested mode.');
     await selectModel(client,label);
-    await pressEscape(client);
+    await pressEscape(client);opened=false;
     await sleep(200);
-    await openModelPicker(client);
+    if(!await navigationSafe(client))throw Error('Desktop became busy during model selection.');
+    await openModelPicker(client,()=>{opened=true;});
+    if(mode&&(await readPicker(client)).reasoningMax!==(mode==='chat'?2:3))throw Error('Model picker mode changed.');
     await setReasoning(client,level);
     const confirmed = await client.evaluate<boolean>(`Array.from(document.querySelectorAll('[role="menuitemradio"][aria-checked="true"]')).some(el =>
       !!el.getClientRects().length && (el.innerText || '').trim().split('\\n')[0].trim() === ${JSON.stringify(label)})`);
     if (!confirmed) throw Error('ChatGPT model selection could not be verified.');
   } finally {
-    await pressEscape(client);
+    if(opened)await pressEscape(client);
   }
 }
 
-export interface DesktopRequestOptions {
+/** Explicit navigation diagnostic; does not submit a prompt. */
+export async function prepareDesktopMode(mode:DesktopMode,options:ModeOptions,signal:AbortSignal):Promise<DesktopMode>{
+ if(bridgeBusy)throw Error('Desktop bridge busy.');
+ bridgeBusy=true;let client:CdpClient|undefined;
+ try{client=await CdpClient.connect(DEBUG_PORT);return await modeManager(client,options).ensure(mode,signal);}
+ finally{client?.close();bridgeBusy=false;}
+}
+
+export interface DesktopRequestOptions extends ModeOptions {
   readonly expectedMode?: DesktopMode;
   readonly reasoningLevel?: ReasoningLevel;
   readonly timeoutMs?: number;
@@ -270,8 +362,8 @@ export async function runChatGptUiPrompt(
   let submitted = false;
   try {
     client = await CdpClient.connect(DEBUG_PORT);
-    const modeKey = await currentMode(client);
-    if (options.expectedMode && options.expectedMode!==modeKey) throw Error('Switch ChatGPT Desktop to '+options.expectedMode+' mode before sending. No request was submitted.');
+    const manager=modeManager(client,options);
+    const modeKey=await manager.ensure(options.expectedMode,signal);
 
     if (!startNewChat && !options.plan) throw Error('Desktop requests require verified conversation reuse.');
     const menuOpen=await client.evaluate<boolean>("Array.from(document.querySelectorAll('[role=menu],[role=dialog],[role=alertdialog]')).some(e=>e.getClientRects().length>0)");
@@ -298,9 +390,9 @@ export async function runChatGptUiPrompt(
 
     const actualLabel = options.expectedMode || modeKey==='work' ? modelLabel :
       modelLabel === 'GPT-6.2 Sol' ? 'GPT-6.2' : modelLabel === 'GPT-6 Sol' ? 'GPT-6' : modelLabel;
-    if(await currentMode(client)!==modeKey)throw Error('Desktop mode changed before model selection.');
-    await ensureModelAndEffort(client, actualLabel, options.reasoningLevel);
-    if(await currentMode(client)!==modeKey)throw Error('Desktop mode changed before submission.');
+    await manager.confirm(modeKey);
+    await ensureModelAndEffort(client, actualLabel, options.reasoningLevel,modeKey);
+    await manager.confirm(modeKey);
     const baseline = await snapshot(client);
     if (baseline.streaming || !baseline.composerReady ||
         (startNewChat && (baseline.count !== 0 || baseline.userCount !== 0)) ||
@@ -337,6 +429,9 @@ export async function runChatGptUiPrompt(
         Array.from(composer.children).map(el=>el.textContent || '').join('\\n').replace(/\\r\\n/g,'\\n').trim() === ${JSON.stringify(prompt.replace(/\r\n/g,'\n').trim())};
     })()`);
     if (!verified) throw Error('ChatGPT composer content did not match the requested prompt; not submitted.');
+    await manager.confirm(modeKey,prompt);
+    const stillVerified=await client.evaluate<boolean>(`(() => {const editors=Array.from(document.querySelectorAll('.ProseMirror[contenteditable=true]')).filter(e=>e.getClientRects().length);if(editors.length!==1)return false;const e=editors[0];return Array.from(e.children).every(x=>x.tagName==='P')&&Array.from(e.children).map(x=>x.textContent||'').join('\\n').replace(/\\r\\n/g,'\\n').trim()===${JSON.stringify(prompt.replace(/\r\n/g,'\n').trim())};})()`);
+    if(!stillVerified)throw Error('Composer changed during mode verification; not submitted.');
     const sendPoint = await client.evaluate<Point | null>(`(() => {
       const buttons = Array.from(document.querySelectorAll('button')).filter(b=>!!b.getClientRects().length &&
         /^(Send|Send message|Отправить|Отправить сообщение)$/i.test((b.getAttribute('aria-label') || '').trim()) && !b.disabled && b.getAttribute('aria-disabled') !== 'true');
@@ -346,7 +441,7 @@ export async function runChatGptUiPrompt(
     })()`);
     if (!sendPoint) throw Error('ChatGPT send button is unavailable or disabled. Check that ChatGPT Work is ready and a project is selected if required. The prompt was not submitted.');
     if (signal.aborted) throw Error('Cancelled.');
-    if(await currentMode(client)!==modeKey)throw Error('Desktop mode changed; prompt was not submitted.');
+
     submitted = true;
     await clickPoint(client,sendPoint);
     const answer = await waitForAnswer(client, baseline, signal, options);

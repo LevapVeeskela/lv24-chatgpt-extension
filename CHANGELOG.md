@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.5 — native model controls and mode manager
+
+- Native experimental context-size and reasoning controls for Chat/Work; stable LV24 context-budget command. Presets are operational estimates, not verified upstream limits.
+- o200k_base estimation, adaptive response reserve, bounded literal decision excerpts and independent context rotation threshold.
+- Guarded mode detection and switching; opt-in exact return navigation. Live ChatGPT–Codex–ChatGPT round trip verified; Work was not offered.
+- RU: Настройки контекста и reasoning, адаптивный резерв, безопасное переключение режимов.
+- 中文：上下文与推理设置、自适应预留、安全模式检测和切换。
+- 135 automated tests passed. Native picker metadata forwarding confirmed in VS Code 1.148.0; visual picker E2E and navigation inside a task without the mode selector remain unverified.
+
 ## 0.9.4 — Desktop catalog visibility hotfix
 
 - EN: Keep ChatGPT and Work visible on first install or discovery failure using explicitly unverified previously observed labels. Verified snapshots override the baseline; no prompt is submitted without exact mode and model checks. Picker discovery no longer blocks catalog enumeration.

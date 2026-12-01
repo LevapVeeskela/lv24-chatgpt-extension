@@ -2,7 +2,7 @@
   "name": "lv24-codex-chatgpt",
   "displayName": "%extension.name%",
   "description": "%extension.description%",
-  "version": "0.9.4",
+  "version": "0.9.5",
   "publisher": "lv24",
   "private": true,
   "license": "Apache-2.0",
@@ -117,6 +117,11 @@
       {
         "command": "lv24.management.settings",
         "title": "%command.lv24.management.settings%",
+        "category": "LV24"
+      },
+      {
+        "command": "lv24.management.contextBudget",
+        "title": "%command.lv24.management.contextBudget%",
         "category": "LV24"
       }
     ],
@@ -289,6 +294,36 @@
           "default": "inherit",
           "scope": "application",
           "description": "%setting.lv24.desktop.workReasoningLevel%"
+        },
+        "lv24.desktop.nativeModelPicker": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "%setting.lv24.desktop.nativeModelPicker%"
+        },
+        "lv24.desktop.adaptiveContext": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "%setting.lv24.desktop.adaptiveContext%"
+        },
+        "lv24.desktop.autoDetectMode": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "%setting.lv24.desktop.autoDetectMode%"
+        },
+        "lv24.desktop.autoSwitchMode": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "%setting.lv24.desktop.autoSwitchMode%"
+        },
+        "lv24.desktop.autoNavigateHome": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "%setting.lv24.desktop.autoNavigateHome%"
         }
       }
     },
@@ -356,5 +391,8 @@
   "author": {
     "name": "Levap Veeskela",
     "url": "https://github.com/LevapVeeskela"
+  },
+  "dependencies": {
+    "js-tiktoken": "1.0.21"
   }
 }

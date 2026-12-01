@@ -3,6 +3,7 @@ import { AgentGateway } from '../core/gateway';
 import { desktopModels } from '../core/models';
 import { DesktopCatalogStore } from '../core/desktop-catalog';
 import { desktopRoute } from '../core/desktop-route';
+import { desktopConfiguration,resolveDesktopSelection,type ModelInfo } from '../core/model-configuration';
 import { budgetFor } from '../core/desktop-context';
 import { modelSuffix,type DesktopMode } from './catalog';
 
@@ -14,7 +15,7 @@ export class ChatGptUiProvider implements vscode.LanguageModelChatProvider, vsco
   this.unsubscribe=catalog.subscribe(()=>this.changeEmitter.fire());
  }
  private id(label:string){return (this.mode==='chat'?'chatgpt-web-':'chatgpt-work-')+modelSuffix(label);}
- async provideLanguageModelChatInformation(_options:vscode.PrepareLanguageModelChatModelOptions,token:vscode.CancellationToken):Promise<vscode.LanguageModelChatInformation[]>{
+ async provideLanguageModelChatInformation(_options:vscode.PrepareLanguageModelChatModelOptions,token:vscode.CancellationToken):Promise<ModelInfo[]>{
   if(token.isCancellationRequested)return [];
   // Never block the picker on an unavailable Desktop connection.
   // The catalog change event refreshes the host once discovery finishes.
@@ -28,17 +29,22 @@ export class ChatGptUiProvider implements vscode.LanguageModelChatProvider, vsco
   const description=snapshot.source==='baseline'?'Known model; availability not verified. Open Desktop and refresh.':'Last detected; switch Desktop to '+this.mode+' and refresh';
   return snapshot.models.filter(m=>!m.disabled).map(m=>{
    const budget=budgetFor(modelSuffix(m.label),this.mode,overrides,threshold);
-   return {id:this.id(m.label),name:m.label,family:'chatgpt-'+this.mode,version:'0.9.4',
+   return {id:this.id(m.label),name:m.label,family:'chatgpt-'+this.mode,version:'0.9.5',
     detail:active?(m.notice||'Detected in Desktop picker'):description,
     tooltip:[m.notice,'Desktop '+this.mode+'; '+(snapshot.checkedAt?'catalog checked '+new Date(snapshot.checkedAt).toISOString():'previously known label, not verified for this account')+'. Exact model and mode are rechecked before sending.'].filter(Boolean).join(' '),
-    maxInputTokens:Math.max(1,Math.floor(budget.limit*budget.threshold)-budget.reserve),maxOutputTokens:budget.reserve,
+    ...(config.get<boolean>('nativeModelPicker',true)?desktopConfiguration(this.mode,budget.limit):{maxInputTokens:Math.max(1,budget.limit-budget.reserve),maxOutputTokens:budget.reserve}),
     capabilities:{toolCalling:false,imageInput:false}};
   });
  }
  async provideLanguageModelChatResponse(model:vscode.LanguageModelChatInformation,messages:readonly vscode.LanguageModelChatRequestMessage[],_options:vscode.ProvideLanguageModelChatResponseOptions,progress:vscode.Progress<vscode.LanguageModelResponsePart>,token:vscode.CancellationToken){
   await this.gateway.respond(messages,token,progress,()=>{
    const selected=this.catalog.view(this.mode).models.find(m=>!m.disabled&&this.id(m.label)===model.id);
-   if(selected)return desktopRoute(model.id,selected.label,this.mode);
+   if(selected){
+    const config=vscode.workspace.getConfiguration('lv24.desktop');
+    const base=budgetFor(modelSuffix(selected.label),this.mode,config.get<Record<string,unknown>>('contextBudgets',{})??{},config.get<number>('rotationThreshold',0.75));
+    const selection=config.get<boolean>('nativeModelPicker',true)?resolveDesktopSelection(_options,this.mode,base.limit):{};
+    return desktopRoute(model.id,selected.label,this.mode,selection);
+   }
    // Previously selected Work-only models under the old UI vendor are still
    // routable, but are no longer advertised under ChatGPT.
    const old=this.mode==='chat'?desktopModels().find(m=>m.id===model.id):undefined;
