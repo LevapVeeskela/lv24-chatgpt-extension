@@ -12,6 +12,8 @@ export interface AppServerOptions {
   onText(text: string): void;
   onEvent?(kind: string): void;
   readOnly?: boolean;
+  /** Per-thread read-only isolation overrides; never changes user config. */
+  isolatedWorker?: { mode?: 'analysis'|'writer'; config: RpcObject; verify(rpc:RpcReader,threadId:string,signal:AbortSignal):Promise<void> };
   timeoutMs?: number;
   preparePrompt?(rpc: RpcReader, threadId: string, guard: FailoverManager, signal: AbortSignal): Promise<string>;
   approveCommand?(request: {command: string; cwd: string; reason: string}, signal: AbortSignal): Promise<boolean>;
@@ -37,6 +39,7 @@ export function turnFailure(turn: RpcObject): Error {
 
 export async function runAppServer(options: AppServerOptions): Promise<{threadId: string}> {
   if (options.signal.aborted) throw Error('Cancelled.');
+  if (options.isolatedWorker && (options.isolatedWorker.mode === 'writer' ? options.readOnly !== false : options.readOnly !== true)) throw Error('Restricted execution sandbox does not match mode.');
   const rpc = new StdioRpc(options.binary, options.cwd);
   let threadId = '';
   let turnId = '';
@@ -71,6 +74,7 @@ export async function runAppServer(options: AppServerOptions): Promise<{threadId
   // No automatic privilege escalation. The App Server owns tool execution;
   // unsupported interactive requests fail closed instead of granting access.
   rpc.onRequest = async (method, params) => {
+    if (options.isolatedWorker) { finish('failed',Error('Isolated worker requested interactive access.')); throw Error('Worker request denied.'); }
     if (!submitted || !threadId || !turnId || params.threadId !== threadId || params.turnId !== turnId) throw Error('Unexpected request scope.');
     if (method === 'item/commandExecution/requestApproval' || method === 'item/fileChange/requestApproval') {
       // Only a fully described ordinary command can receive a one-time approval.
@@ -154,19 +158,20 @@ export async function runAppServer(options: AppServerOptions): Promise<{threadId
     return object(result);
   };
   try {
-    await request('initialize', {clientInfo:{name:'lv24-agent-mcp',version:'0.6.0'}});
+    await request('initialize', {clientInfo:{name:'lv24-agent-mcp',version:'0.8.0'}});
     rpc.notify('initialized');
     if (options.signal.aborted) throw Error('Cancelled.');
     const start = await request('thread/start', {
       model:options.model, cwd:options.cwd, ephemeral:true,
       sandbox:options.readOnly ? 'read-only' : 'workspace-write',
-      approvalPolicy:'on-request'
+      approvalPolicy:options.isolatedWorker?'never':'on-request',
+      ...(options.isolatedWorker?{config:options.isolatedWorker.config}:{})
     });
     if (typeof object(start.thread).id !== 'string') throw Error('Invalid thread/start result.');
     threadId = object(start.thread).id as string;
     const expectedSandbox = options.readOnly ? 'readOnly' : 'workspaceWrite';
     const sandbox = object(start.sandbox);
-    if (sandbox.type !== expectedSandbox || sandbox.networkAccess === true || start.approvalPolicy !== 'on-request') {
+    if (sandbox.type !== expectedSandbox || sandbox.networkAccess === true || start.approvalPolicy !== (options.isolatedWorker?'never':'on-request')) {
       throw Error('App Server did not confirm requested sandbox and approval policy.');
     }
     const normalize = (value: string) => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
@@ -174,6 +179,10 @@ export async function runAppServer(options: AppServerOptions): Promise<{threadId
     if (start.model !== options.model) throw Error('App Server did not confirm requested model.');
     if (options.signal.aborted) throw Error('Cancelled.');
     if (finished) throw Error('App Server stopped before submission.');
+    if (options.isolatedWorker) await Promise.race([
+      options.isolatedWorker.verify(rpc,threadId,options.signal),
+      completion.then(state=>{throw state.error??Error('Worker stopped during isolation check.');})
+    ]);
     const prompt = options.preparePrompt ? await Promise.race([
       options.preparePrompt(rpc,threadId,failover,options.signal),
       completion.then(state=>{throw state.error??Error('App Server stopped during preflight.');})

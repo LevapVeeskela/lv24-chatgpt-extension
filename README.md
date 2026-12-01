@@ -284,3 +284,28 @@ a full VS Code restart/extension-host E2E test is not yet performed.
   backend authentication or token handling is implemented.
 - A historical design document in docs/ describes an earlier architecture,
   not the current implementation.
+
+
+## Agent Orchestration (0.8.0)
+
+Select **LV24 Orchestrator — Analysis** or **LV24 Orchestrator — Implementation** in the ChatGPT (Codex) model picker. These are virtual provider models, not native Copilot agent modes. Both use App Server independently of the ordinary transport setting.
+
+    "lv24.orchestration.plannerModel": "gpt-6.2-sol",
+    "lv24.orchestration.workerModel": "gpt-6.2-sol",
+    "lv24.orchestration.reviewerModel": "gpt-6.2-sol",
+    "lv24.orchestration.writerModel": "gpt-6.2-sol",
+    "lv24.orchestration.concurrency": 2
+
+Model slugs must be available to the account. Each orchestration consumes multiple Codex turns. The planner returns a bounded JSON DAG (1–4 subtasks). The scheduler rejects cycles, unknown dependencies, duplicate IDs and write roles. Independent analysts run concurrently; dependent tasks wait for successful results. Failure cancels siblings and waits for cleanup. There is no automatic retry or model fallback.
+
+Analysts receive the supplied Copilot transcript and optional checkpoint, not an automatic repository crawl. Per-thread config disables Apps, plugins, hooks, browser/computer tools, nested agents, shell, web search and known Desktop Commander/node_repl MCP servers. The server must confirm read-only sandbox and approvalPolicy=never, and the complete MCP inventory must show all listed servers disabled without tools. Unknown active servers cause a fail-closed error. This checks reported configuration, not an exhaustive OS security boundary. Global user config is unchanged.
+
+Implementation requires a trusted clean local Git repository opened at its root. Branch and HEAD are checked before planning and again after explicit confirmation. One restricted workspace-write agent may inspect and edit files and run local tests; MCP and external tools are disabled and no escalation is granted. The extension checks branch/HEAD and Git diff --check, and sends a bounded tracked diff and writer report to an independent reviewer. Untracked file contents are not reviewed; the reviewer does not independently execute tests. Changes remain for manual review; the host does not automatically commit, merge or push. Unexpected HEAD/branch changes require reconciliation, not automatic rollback. Keep other writers idle. Requests use the task journal.
+
+Opt-in diagnostics (generation tests consume Codex allowance):
+
+    node scripts/probe-isolated-worker.cjs "C:\path\to\codex.exe"
+    node scripts/smoke-orchestrator.cjs "C:\path\to\codex.exe"
+    node scripts/smoke-isolated-writer.cjs "C:\path\to\codex.exe"
+
+Live analysis smoke on Windows with gpt-6.2-sol verified two parallel workers and synthesis. The writer smoke targets a disposable temporary directory and verifies a marker file. Full VS Code UI confirmation and automatic integration of separate worktrees are not covered; multi-writer execution is not implemented.

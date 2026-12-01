@@ -35,7 +35,7 @@ function spawn() {
         if (request.method === 'initialize') p.reply(request,{platformOs:'windows'});
         else if (request.method === 'thread/start') {
           const result={thread:{id:'thread-1'},model:request.params.model,cwd:request.params.cwd,
-            sandbox:{type:request.params.sandbox==='read-only'?'readOnly':'workspaceWrite',networkAccess:false},approvalPolicy:'on-request'};
+            sandbox:{type:request.params.sandbox==='read-only'?'readOnly':'workspaceWrite',networkAccess:false},approvalPolicy:request.params.approvalPolicy};
           scenario?.(p,request,result) !== true && p.reply(request,result);
         } else scenario?.(p,request);
       });
@@ -180,4 +180,30 @@ test('preflight failure or cancellation cannot submit a turn',async()=>{
    await assert.rejects(runAppServer(opts({signal:c.signal,preparePrompt:async()=>{if(cancel)c.abort();throw Error('probe stopped');}})));
    assert.ok(!peer.sent.some(r=>r.method==='turn/start'));
  }
+});
+
+test('isolated worker confirms never policy and checks inventory before starting',async()=>{
+ let verified=false;
+ scenario=(p,r)=>{
+   if(r.method==='thread/start'){assert.equal(r.params.approvalPolicy,'never');assert.equal(r.params.sandbox,'read-only');assert.equal(r.params.config['features.apps'],false);}
+   if(r.method==='turn/start'){assert.equal(verified,true);started(p,r);complete(p);}
+ };
+ await runAppServer(opts({readOnly:true,isolatedWorker:{config:{'features.apps':false},verify:async(rpc,threadId)=>{assert.equal(threadId,'thread-1');verified=true;}}}));
+ assert.equal(peer.sent.filter(r=>r.method==='turn/start').length,1);
+});
+test('failed worker isolation prevents submission',async()=>{
+ scenario=()=>{};
+ await assert.rejects(runAppServer(opts({readOnly:true,isolatedWorker:{config:{},verify:async()=>{throw Error('MCP active');}}})),/MCP active/);
+ assert.ok(!peer.sent.some(r=>r.method==='turn/start'));
+});
+test('restricted writer uses workspace-write and never policy',async()=>{
+ scenario=(p,r)=>{
+   if(r.method==='thread/start'){assert.equal(r.params.sandbox,'workspace-write');assert.equal(r.params.approvalPolicy,'never');}
+   if(r.method==='turn/start'){started(p,r);complete(p);}
+ };
+ await runAppServer(opts({readOnly:false,isolatedWorker:{mode:'writer',config:{},verify:async()=>{}}}));
+});
+test('worker refuses interactive requests regardless of provided approval callback',async()=>{
+ scenario=(p,r)=>{if(r.method==='turn/start'){started(p,r);p.send({id:'ask',method:'item/commandExecution/requestApproval',params:p.scope});}};
+ await assert.rejects(runAppServer(opts({readOnly:true,isolatedWorker:{config:{},verify:async()=>{}},approveCommand:async()=>{throw Error('must not be called');}})),/interactive access/);
 });

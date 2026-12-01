@@ -2,7 +2,7 @@
   "name": "lv24-codex-chatgpt",
   "displayName": "ChatGPT (Codex) for Copilot",
   "description": "ChatGPT/Codex providers for VS Code Chat: native Codex mode and a ChatGPT desktop app UI bridge.",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "publisher": "lv24",
   "private": true,
   "license": "UNLICENSED",
@@ -180,6 +180,38 @@
           "default": false,
           "scope": "application",
           "description": "Include the manually maintained workspace checkpoint in agent prompts. Off by default; review notes before enabling."
+        },
+        "lv24.orchestration.plannerModel": {
+          "type": "string",
+          "default": "gpt-6.2-sol",
+          "scope": "application",
+          "description": "Codex model slug for the planner stage. Must be available to your account."
+        },
+        "lv24.orchestration.workerModel": {
+          "type": "string",
+          "default": "gpt-6.2-sol",
+          "scope": "application",
+          "description": "Codex model slug for the worker stage. Must be available to your account."
+        },
+        "lv24.orchestration.reviewerModel": {
+          "type": "string",
+          "default": "gpt-6.2-sol",
+          "scope": "application",
+          "description": "Codex model slug for the reviewer stage. Must be available to your account."
+        },
+        "lv24.orchestration.writerModel": {
+          "type": "string",
+          "default": "gpt-6.2-sol",
+          "scope": "application",
+          "description": "Codex model slug for the writer stage. Must be available to your account."
+        },
+        "lv24.orchestration.concurrency": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4,
+          "default": 2,
+          "scope": "application",
+          "description": "Maximum concurrent analytical workers; writer is always single and separately approved."
         }
       }
     }

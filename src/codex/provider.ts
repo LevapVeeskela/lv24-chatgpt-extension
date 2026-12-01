@@ -9,6 +9,7 @@ import { repositoryPolicy } from '../core/repository-routing';
 import { readRepository } from '../core/repository-state';
 import { routeRepository, routeInstruction } from '../core/repository-router';
 import { desktopRoute } from '../core/desktop-route';
+import { ORCHESTRATOR_MODELS, orchestratorRoute } from '../core/orchestrator-route';
 
 function toModelInfo(model: CodexCatalogModel): vscode.LanguageModelChatInformation {
   const contextWindow = model.context_window ?? model.max_context_window ?? 500_000;
@@ -52,7 +53,7 @@ export class CodexChatProvider implements vscode.LanguageModelChatProvider, vsco
     try {
       const binary = findCodexBinary();
       const catalog = await loadCodexModels(binary);
-      this.models = [...UI_ALIASES.map(alias => alias.info), ...catalog.map(toModelInfo)];
+      this.models = [...ORCHESTRATOR_MODELS, ...UI_ALIASES.map(alias => alias.info), ...catalog.map(toModelInfo)];
       log(`Loaded ${this.models.length} models from ${binary}.`);
       return this.models;
     } catch (error) {
@@ -62,7 +63,7 @@ export class CodexChatProvider implements vscode.LanguageModelChatProvider, vsco
         void vscode.window.showErrorMessage(`ChatGPT (Codex): ${message}`);
       }
       if (this.models.length === 0) {
-        this.models = [...UI_ALIASES.map(alias => alias.info), ...FALLBACK_CATALOG.map(toModelInfo)];
+        this.models = [...ORCHESTRATOR_MODELS, ...UI_ALIASES.map(alias => alias.info), ...FALLBACK_CATALOG.map(toModelInfo)];
       }
       return this.models;
     }
@@ -83,6 +84,7 @@ export class CodexChatProvider implements vscode.LanguageModelChatProvider, vsco
         throw new Error('Open a single trusted local workspace folder before running Codex.');
       }
       const cwd = folders[0].uri.fsPath;
+      if (ORCHESTRATOR_MODELS.some(m=>m.id===model.id)) return orchestratorRoute(model.id,cwd,folders[0].uri.toString());
       const config = vscode.workspace.getConfiguration('lv24.codex');
       const useAppServer = config.get<string>('transport', 'cli') === 'app-server';
       const askApproval = config.get<string>('approvalMode', 'deny') === 'ask';
