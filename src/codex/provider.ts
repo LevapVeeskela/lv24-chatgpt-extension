@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { findCodexBinary, loadCodexModels, runCodex } from './cli';
+import { runAppServer } from './app-server';
 import { FALLBACK_CATALOG, type CodexCatalogModel } from './models';
 import { errorMessage, log } from '../log';
 import { AgentGateway } from '../core/gateway';
@@ -15,7 +16,7 @@ function toModelInfo(model: CodexCatalogModel): vscode.LanguageModelChatInformat
     name: model.display_name,
     family: 'codex',
     version: '1.0.0',
-    detail: 'Codex agent (native CLI)',
+    detail: 'Codex agent (CLI / App Server)',
     tooltip: 'Runs the native Codex agent with the existing ChatGPT login; Desktop Commander is provided by Codex MCP.',
     maxInputTokens,
     maxOutputTokens: 16_000,
@@ -79,10 +80,30 @@ export class CodexChatProvider implements vscode.LanguageModelChatProvider, vsco
         throw new Error('Open a single trusted local workspace folder before running Codex.');
       }
       const cwd = folders[0].uri.fsPath;
+      const config = vscode.workspace.getConfiguration('lv24.codex');
+      const useAppServer = config.get<string>('transport', 'cli') === 'app-server';
+      const askApproval = config.get<string>('approvalMode', 'deny') === 'ask';
       return {
         resource: 'codex-workspace:' + (process.platform === 'win32' ? cwd.toLowerCase() : cwd),
-        workspace: folders[0].uri.toString(), transport: 'codex-cli', model: model.id,
+        workspace: folders[0].uri.toString(), transport: useAppServer ? 'codex-app-server' : 'codex-cli', model: model.id,
         async run(request) {
+          if (useAppServer) {
+            const result = await runAppServer({
+              binary: findCodexBinary(), cwd, model: model.id, prompt: request.prompt,
+              signal: request.signal, onText: request.emit,
+              onEvent: kind => log('App Server event: ' + kind),
+              approveCommand: askApproval ? async (approval, signal) => {
+                if (signal.aborted || !vscode.workspace.isTrusted) return false;
+                const choice = await vscode.window.showWarningMessage(
+                  'Codex requests permission to execute a command outside its normal sandbox.',
+                  {modal: true, detail: 'Command:\n' + approval.command + '\n\nWorking directory:\n' + approval.cwd},
+                  'Approve once'
+                );
+                return choice === 'Approve once' && !signal.aborted && vscode.workspace.isTrusted;
+              } : undefined
+            });
+            return result.threadId;
+          }
           const result = await runCodex({
             binary: findCodexBinary(), model: model.id, prompt: request.prompt,
             cwd, signal: request.signal, onText: request.emit

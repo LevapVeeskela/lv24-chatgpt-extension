@@ -12,7 +12,7 @@ VS Code Chat. Neither transport is a general-purpose model-only API.
 
 ## Providers
 
-- **ChatGPT (Codex):** runs the native Codex agent via the CLI. Codex owns its
+- **ChatGPT (Codex):** runs the native Codex agent via the CLI or experimental App Server. Codex owns its
   agent loop and MCP configuration. Usage consumes applicable Codex allowance.
 - **ChatGPT (UI bridge):** experimental desktop UI integration. The app owns
   its conversation and available tools. The bridge relies on UI selectors
@@ -25,7 +25,7 @@ preserved. Title requests are handled locally.
 ## Conversation isolation
 
 The current stable provider interface does not expose a reliable conversation
-identifier. Version 0.3.0 starts a new underlying request for each real user
+identifier. Version 0.4.0 starts a new underlying request for each real user
 turn and supplies the available text transcript as context. It deliberately
 does not infer session identity from a first message, and it never retries
 agent actions automatically after failure. This trades extra context tokens
@@ -53,7 +53,7 @@ handling, CDP target validation/lifecycle, FIFO scheduling, session isolation,
 gateway routing and CLI completion/cancellation using test doubles.
 Codex requests require one trusted local workspace folder.
 
-## App Server research
+## App Server transport (experimental)
 
 The installed Codex executable supports the stdio App Server protocol. Run the
 read-only discovery probe (requires an absolute executable path):
@@ -62,10 +62,28 @@ read-only discovery probe (requires an absolute executable path):
 
 The probe performs initialize, initialized and model/list, then closes the
 process without starting a turn or granting approvals. On Codex CLI
-0.171.0-alpha.13.2 (Windows) it returned 11 visible models. The production
-provider still uses the CLI; switching to App Server requires explicit turn
-event mapping, interrupt handling and safe interactive approval support. The packaged extension is a
-local VSIX; live app/Codex smoke tests require a user-authorized session.
+0.171.0-alpha.13.2 (Windows) it returned 11 visible models. The default transport remains CLI. Select App Server in user settings:
+
+    "lv24.codex.transport": "app-server",
+    "lv24.codex.approvalMode": "deny"
+
+App Server streams agent-message deltas over stdio, verifies the selected model,
+working directory and sandbox, interrupts the active turn on cancellation, and
+does not retry failed actions. It uses one ephemeral thread per request.
+Tool execution belongs to the native agent; only lifecycle events are logged.
+The optional application-level approval mode "ask" requests explicit one-time
+confirmation for ordinary, fully described commands. File, network and
+persistent privilege grants are never automatically accepted. Unsupported
+interactive requests terminate the turn. Existing native MCP configuration is
+still relevant; a sandbox does not guarantee isolation of external MCP tools.
+
+The live smoke script makes a single read-only generation and consumes
+Codex allowance:
+
+    node scripts/smoke-app-server.cjs "C:\path\to\codex.exe" <model>
+
+App Server is experimental; do not enable it for unattended critical operations.
+Switch back to CLI explicitly if incompatible. No automatic fallback occurs.
 
 ## Known limitations
 
