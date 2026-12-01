@@ -92,13 +92,13 @@ test('failed turns are not retried',async()=>{
   assert.equal(peer.sent.filter(r=>r.method==='turn/start').length,1);
 });
 test('cancellation interrupts matching turn and suppresses further text',async()=>{
-  const c=new AbortController(),out=[];
+  const c=new AbortController(),out=[],events=[];
   scenario=(p,r)=>{
     if(r.method==='turn/start'){started(p,r);p.notify('item/agentMessage/delta',{...p.scope,itemId:'i',delta:'first'});c.abort();}
     if(r.method==='turn/interrupt'){assert.deepEqual(r.params,p.scope);p.notify('item/agentMessage/delta',{...p.scope,itemId:'i',delta:'late'});p.reply(r,{});complete(p,'interrupted');}
   };
-  await assert.rejects(runAppServer(opts({signal:c.signal,onText:x=>out.push(x)})),/Cancelled/);
-  assert.deepEqual(out,['first']);assert.equal(peer.sent.filter(r=>r.method==='turn/interrupt').length,1);
+  await assert.rejects(runAppServer(opts({signal:c.signal,onText:x=>out.push(x),onEvent:x=>events.push(x)})),/Cancelled/);
+  assert.deepEqual(out,['first']);assert.deepEqual(events,['interrupt-confirmed']);assert.equal(peer.sent.filter(r=>r.method==='turn/interrupt').length,1);
 });
 test('approval defaults to decline and never retries',async()=>{
   scenario=(p,r)=>{
@@ -145,4 +145,18 @@ test('turn errors expose only allowlisted codes and HTTP statuses',()=>{
   assert.match(turnFailure({error:{message:'secret',codexErrorInfo:'usageLimitExceeded'}}).message,/usageLimitExceeded/);
   assert.match(turnFailure({error:{codexErrorInfo:{responseStreamConnectionFailed:{httpStatusCode:403}}}}).message,/HTTP 403/);
   assert.doesNotMatch(turnFailure({error:{message:'secret',codexErrorInfo:'secret'}}).message,/secret/);
+});
+
+test('local cancellation is not reported as confirmed when server completes normally',async()=>{
+  const c=new AbortController(),events=[];
+  scenario=(p,r)=>{
+    if(r.method==='turn/start'){
+      started(p,r);
+      p.notify('item/agentMessage/delta',{...p.scope,itemId:'i',delta:'first'});
+      c.abort();
+      complete(p,'completed');
+    }
+  };
+  await assert.rejects(runAppServer(opts({signal:c.signal,onEvent:x=>events.push(x)})),/Cancelled/);
+  assert.deepEqual(events,['interrupt-unconfirmed']);
 });

@@ -25,7 +25,7 @@ preserved. Title requests are handled locally.
 ## Conversation isolation
 
 The current stable provider interface does not expose a reliable conversation
-identifier. Version 0.4.0 starts a new underlying request for each real user
+identifier. Version 0.4.1 starts a new underlying request for each real user
 turn and supplies the available text transcript as context. It deliberately
 does not infer session identity from a first message, and it never retries
 agent actions automatically after failure. This trades extra context tokens
@@ -81,6 +81,18 @@ The live smoke script makes a single read-only generation and consumes
 Codex allowance:
 
     node scripts/smoke-app-server.cjs "C:\path\to\codex.exe" <model>
+
+Live validation on Windows with Codex CLI 0.171.0-alpha.13.2, after network
+access was restored: gpt-6.2-sol returned the exact smoke response in five
+streamed fragments. The cancellation smoke received a server-confirmed
+interrupted status after one fragment. Run it with:
+
+    node scripts/smoke-app-server-cancel.cjs "C:\path\to\codex.exe" gpt-6.2-sol
+
+A catalog entry does not guarantee inference access: gpt-5.5 returned
+modelNotFound in the same environment. Select an authorized available model.
+The network root cause of the earlier generic failure was not independently
+diagnosed. The CLI remains the default and no automatic retry is performed.
 
 App Server is experimental; do not enable it for unattended critical operations.
 Switch back to CLI explicitly if incompatible. No automatic fallback occurs.

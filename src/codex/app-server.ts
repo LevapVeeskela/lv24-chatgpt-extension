@@ -40,6 +40,7 @@ export async function runAppServer(options: AppServerOptions): Promise<{threadId
   let submitted = false;
   let finished = false;
   let interruptSent = false;
+  let serverInterrupted = false;
   const streamed = new Map<string, string>();
   const completed = new Set<string>();
   let settle!: (result: {status: string; error?: Error}) => void;
@@ -111,6 +112,7 @@ export async function runAppServer(options: AppServerOptions): Promise<{threadId
       if (typeof turn.id !== 'string' || (turnId && turn.id !== turnId)) return;
       turnId = turn.id;
       if (Array.isArray(turn.items)) for (const item of turn.items) emitItem(object(item));
+      if (turn.status === 'interrupted') serverInterrupted = true;
       finish(typeof turn.status === 'string' ? turn.status : 'failed', turn.status === 'failed' ? turnFailure(turn) : undefined);
       return;
     }
@@ -148,7 +150,7 @@ export async function runAppServer(options: AppServerOptions): Promise<{threadId
     return object(result);
   };
   try {
-    await request('initialize', {clientInfo:{name:'lv24-agent-mcp',version:'0.4.0'}});
+    await request('initialize', {clientInfo:{name:'lv24-agent-mcp',version:'0.4.1'}});
     rpc.notify('initialized');
     if (options.signal.aborted) throw Error('Cancelled.');
     const start = await request('thread/start', {
@@ -179,12 +181,16 @@ export async function runAppServer(options: AppServerOptions): Promise<{threadId
       if (options.signal.aborted) interrupt();
       if (turn.status === 'completed' || turn.status === 'failed' || turn.status === 'interrupted') {
         if (Array.isArray(turn.items)) for (const item of turn.items) emitItem(object(item));
+        if (turn.status === 'interrupted') serverInterrupted = true;
         finish(turn.status, turn.status === 'failed' ? turnFailure(turn) : undefined);
       }
     }).catch(error => finish('failed', error instanceof Error ? error : Error('Turn start failed.')));
     void startTurn;
     const outcome = await completion;
-    if (options.signal.aborted || outcome.status === 'interrupted') throw Error('Cancelled.');
+    if (options.signal.aborted || outcome.status === 'interrupted') {
+      options.onEvent?.(serverInterrupted ? 'interrupt-confirmed' : 'interrupt-unconfirmed');
+      throw Error('Cancelled.');
+    }
     if (outcome.status !== 'completed') throw outcome.error ?? Error('App Server turn failed.');
     return {threadId};
   } finally {
