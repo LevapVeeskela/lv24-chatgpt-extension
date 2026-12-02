@@ -16,7 +16,8 @@
 | --- | --- |
 | Codex CLI / App Server | 原生智能体执行、JSON-RPC 流式输出与取消；默认 CLI。 |
 | ChatGPT Desktop | 实验性 Windows UI 桥接、验证模型选择、推理档位和稳定 Markdown 块流式输出。 |
-| 对话同步 | 侧栏手动同步按钮，并在空闲时轮询 ChatGPT Desktop、可选 ChatGPT Web CDP 和用户 Codex Desktop 会话。外部轮次会合并到下一次 LV24 请求，不会重放请求或改写 Copilot 可见历史。 |
+| 桌面响应超时 | 最长支持 `7200` 秒（`2` 小时）；桌面流式输出在设定期限内可自动延长等待，不会重放请求。 |
+| 对话同步 | 侧栏手动同步按钮与侧栏 Codex 会话状态显示，并在空闲时轮询 ChatGPT Desktop、可选 ChatGPT Web CDP 和用户 Codex Desktop 会话（包括陈旧会话日志恢复）。外部轮次会合并到下一次 LV24 请求，不会重放请求或改写 Copilot 可见历史。 |
 | 上下文轮换 | 按模型和模式估算预算，必要时创建新内部会话并迁移有限历史；Copilot 可见对话不变。 |
 | 仓库路由 | App Server 发现真实 MCP 工具，先验证 Desktop Commander，再验证 GitHub 仓库、分支和 HEAD；CLI/Desktop 使用智能体指令。 |
 | 智能体编排 | Analysis 和 Implementation 虚拟模型；规划器、1–4 个分析智能体、依赖调度、综合与单个明确批准的写入智能体。 |

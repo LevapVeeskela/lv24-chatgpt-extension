@@ -16,7 +16,8 @@ A private, unofficial VS Code extension that brings native Codex agents and the 
 | --- | --- |
 | Codex CLI / App Server | Native agent execution, JSON-RPC streaming and cancellation; CLI remains the default. |
 | ChatGPT Desktop | Experimental Windows UI bridge, verified model selection, reasoning positions and stable Markdown block streaming. |
-| Conversation synchronization | Manual sidebar sync button plus idle polling of ChatGPT Desktop, optional ChatGPT Web CDP and user-facing Codex Desktop sessions. External turns are merged into the next LV24 request without replaying or editing Copilot's visible history. |
+| Desktop response timeout | Up to `7200` seconds (`2` hours); active Desktop streaming waits can extend automatically up to the configured deadline without replaying requests. |
+| Conversation synchronization | Manual sidebar sync button plus idle polling of ChatGPT Desktop, optional ChatGPT Web CDP and user-facing Codex Desktop sessions, including stale-session recovery and Codex session status in the sidebar. External turns are merged into the next LV24 request without replaying or editing Copilot's visible history. |
 | Context rotation | Estimates a per-model/per-mode budget; opens a fresh internal Desktop chat and transfers bounded history when needed. Copilot's visible chat is unchanged. |
 | Repository routing | App Server discovers actual MCP tools, checks Remote Desktop Commander first, then verified GitHub repository/branch/HEAD before submission. CLI and Desktop use agent instructions. |
 | Orchestration | Virtual Analysis and Implementation models; planner, 1–4 analytical workers, dependency scheduler, synthesis and an explicitly approved single writer. |
