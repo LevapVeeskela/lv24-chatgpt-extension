@@ -64,10 +64,21 @@ export class ConversationSyncService implements vscode.Disposable {
   }
 
   get pendingCount(): number { return this.state.pending.length; }
+  sourceStatus(source: ConversationSource): { identity: string; cursor: string; lastSyncAt: number; pending: number } {
+    const entry=this.state.sources[source];
+    return {
+      identity:entry?.identity??'',
+      cursor:entry?.cursor??'',
+      lastSyncAt:entry?.lastSyncAt??0,
+      pending:this.state.pending.filter(message=>message.source===source).length
+    };
+  }
   get summary(): string {
     const count=this.pendingCount;
+    const codex=this.sourceStatus('codex');
     const last=Math.max(0,...Object.values(this.state.sources).map(value=>value?.lastSyncAt??0));
-    return (count?count+' external messages waiting':'No external messages waiting')+
+    const codexTag=codex.identity?' · codex '+codex.identity.replace(/^codex:/,'').slice(0,8)+(codex.pending?' ('+codex.pending+' pending)':''):'';
+    return (count?count+' external messages waiting':'No external messages waiting')+codexTag+
       (last?' · synced '+new Date(last).toLocaleTimeString():' · waiting for first sync');
   }
   pendingMessages(): PendingConversationMessage[] {
@@ -83,18 +94,25 @@ export class ConversationSyncService implements vscode.Disposable {
     if(this.running)return {status:'busy',imported:0,pending:this.pendingCount,detail:'A synchronization pass is already running.'};
     this.running=true;
     let imported=0,available=0,busy=0;
+    const busySources:ConversationSource[]=[];
     try{
       const desktop=await this.capture('desktop',true);
       imported+=desktop.imported;available+=desktop.status==='synced'||desktop.status==='empty'?1:0;busy+=desktop.status==='busy'?1:0;
+      if(desktop.status==='busy')busySources.push('desktop');
       const port=vscode.workspace.getConfiguration('lv24.desktop').get<number>('webDebugPort',0);
       if(Number.isInteger(port)&&port>0&&port<=65535){
         const web=await this.capture('web',true,port);
         imported+=web.imported;available+=web.status==='synced'||web.status==='empty'?1:0;busy+=web.status==='busy'?1:0;
+        if(web.status==='busy')busySources.push('web');
       }
       const codex=await this.capture('codex',true);
       imported+=codex.imported;available+=codex.status==='synced'||codex.status==='empty'?1:0;busy+=codex.status==='busy'?1:0;
-      if(imported||available){return {status:'synced',imported,pending:this.pendingCount,detail:imported?'Imported visible conversation messages.':'Conversation snapshots are up to date.'};}
-      if(busy)return {status:'busy',imported:0,pending:this.pendingCount,detail:'A source is still generating or the Desktop bridge is busy.'};
+      if(codex.status==='busy')busySources.push('codex');
+      if(imported||available){
+        const busyNote=busySources.length?' ('+busySources.join(', ')+' still active; wait for turn completion to import active turns)':'';
+        return {status:'synced',imported,pending:this.pendingCount,detail:(imported?'Imported visible conversation messages.':'Conversation snapshots are up to date.')+busyNote};
+      }
+      if(busy)return {status:'busy',imported:0,pending:this.pendingCount,detail:'A source is still generating or the Desktop bridge is busy ('+busySources.join(', ')+').'};
       return {status:'unavailable',imported:0,pending:this.pendingCount,detail:'No readable ChatGPT Desktop, ChatGPT Web, or Codex conversation was found.'};
     }finally{
       this.running=false;

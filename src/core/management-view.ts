@@ -62,6 +62,10 @@ export class ManagementView implements vscode.TreeDataProvider<Row>,vscode.Dispo
   const trusted=vscode.workspace.isTrusted;
   const records=trusted?this.journal.records(workspaceIdentity()):[];
   const unresolved=trusted?this.journal.recoverable(workspaceIdentity()):[];
+  const codexSync=this.sync?.sourceStatus('codex');
+  const codexRow=codexSync?.identity
+    ?[new Row('Codex session',[],codexSync.identity.replace(/^codex:/,'')+(codexSync.pending?' · '+codexSync.pending+' pending':''),'comment-discussion','lv24.desktop.syncConversation')]
+    :[];
   const connections=[
    new Row('Run connection checks',[],this.probe?'Checking…':undefined,'refresh','lv24.management.probe'),
    new Row('Desktop CDP',[],c?.desktop??'Not checked',statusIcon(c?.desktop??'')),
@@ -73,7 +77,7 @@ export class ManagementView implements vscode.TreeDataProvider<Row>,vscode.Dispo
    ...(c?[new Row(c.detail,[],undefined,'info')]:[])
   ];
   return [
-   new Row('Synchronize conversations',[],this.sync?.summary??'Automatic idle sync is unavailable','sync','lv24.desktop.syncConversation'),
+   new Row('Synchronize conversations',codexRow,this.sync?.summary??'Automatic idle sync is unavailable','sync','lv24.desktop.syncConversation'),
    new Row('Connections',connections,undefined,'plug'),
    new Row('Settings',[
     new Row('Transport',[],config.get<string>('codex.transport','cli'),'gear','lv24.management.transport'),

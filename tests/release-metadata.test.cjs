@@ -17,7 +17,7 @@ test('Desktop response timeout defaults to 15 minutes and stays within the suppo
  const timeout=manifest.contributes.configuration.properties['lv24.desktop.timeoutSeconds'];
  assert.equal(timeout.default,900);
  assert.equal(timeout.minimum,30);
- assert.equal(timeout.maximum,1800);
+ assert.equal(timeout.maximum,7200);
 });
 test('manifest localization covers every referenced key in English, Russian and Chinese',()=>{
  const refs=new Set();

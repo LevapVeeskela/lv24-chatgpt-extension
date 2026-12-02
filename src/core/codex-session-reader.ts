@@ -4,9 +4,11 @@ import * as path from 'node:path';
 import type { ConversationMessage, ConversationSnapshot } from '../ui/conversation';
 
 const MAX_SESSION_BYTES = 24 * 1024 * 1024;
+const ACTIVE_TURN_FRESH_MS = 30_000;
 let cachedPath = '';
 let cachedMtime = 0;
 let cachedSnapshot: ConversationSnapshot | undefined;
+const statFreshness = (mtimeMs: number) => Date.now() - mtimeMs <= ACTIVE_TURN_FRESH_MS;
 
 interface SessionMeta {
   id?: string;
@@ -100,8 +102,12 @@ export function readCodexConversation(): ConversationSnapshot | undefined {
   }
   const lastRecord=records.at(-1);
   let lastType='';
-  try{lastType=String((JSON.parse(lastRecord||'{}') as {payload?:{type?:string}}).payload?.type||'');}catch{}
-  const streaming=latestUserIndex>latestCompleteIndex||(!!latestTurn&&!completed.has(latestTurn)&&lastType!=='task_complete');
+  try{
+    const parsed=JSON.parse(lastRecord||'{}') as {type?:string;payload?:{type?:string}};
+    lastType=String(parsed.payload?.type||parsed.type||'');
+  }catch{}
+  const hasOpenTurn=latestUserIndex>latestCompleteIndex||(!!latestTurn&&!completed.has(latestTurn)&&lastType!=='task_complete');
+  const streaming=hasOpenTurn&&statFreshness(selected.mtime);
   const snapshot:ConversationSnapshot={
     identity:'codex:'+selected.meta.id,
     turnKeys:messages.map(message=>message.id),
