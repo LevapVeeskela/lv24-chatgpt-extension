@@ -1,12 +1,13 @@
 import * as vscode from 'vscode';
-import { log } from '../log';
-import { cleanUserPrompt, type TranscriptMessage } from '../ui/prompt';
-import { readChatGptWebConversationIfIdle, readDesktopConversationIfIdle } from '../ui/app';
-import type { ConversationMessage, ConversationSnapshot } from '../ui/conversation';
+import { cleanUserPrompt } from '../ui/prompt';
+import { inspectConversation, type ConversationMessage, type ConversationSnapshot } from '../ui/conversation';
+import { readDesktopConversationIfIdle, readChatGptWebConversationIfIdle } from '../ui/app';
 import { readCodexConversation } from './codex-session-reader';
-import { mergeConversationTranscript } from './conversation-merge';
+import { mergeConversationTranscript, type TranscriptMessage } from './conversation-merge';
+import { log } from '../log';
 
 export type ConversationSource = 'desktop' | 'web' | 'codex';
+
 export interface PendingConversationMessage extends ConversationMessage {
   readonly source: ConversationSource;
   readonly seenAt: number;
@@ -23,11 +24,22 @@ interface StoredState {
   sources: Partial<Record<ConversationSource, SourceCursor>>;
   pending: PendingConversationMessage[];
 }
+export type SourceSyncState = 'synced' | 'busy' | 'unavailable' | 'empty';
+export interface SourceDiagnostic {
+  readonly source: ConversationSource;
+  readonly status: SourceSyncState;
+  readonly identity: string;
+  readonly cursor: string;
+  readonly lastSyncAt: number;
+  readonly pending: number;
+  readonly detail?: string;
+}
 export interface SyncResult {
-  readonly status: 'synced' | 'busy' | 'unavailable' | 'empty';
+  readonly status: SourceSyncState;
   readonly imported: number;
   readonly pending: number;
   readonly detail?: string;
+  readonly sources?: Record<ConversationSource, SourceDiagnostic>;
 }
 const STORAGE_KEY = 'lv24.conversationSync.v1';
 const MAX_TURNS = 80;
@@ -37,6 +49,7 @@ const emptyState = (): StoredState => ({version:1,sources:{},pending:[]});
 
 export class ConversationSyncService implements vscode.Disposable {
   private state: StoredState;
+  private lastDiagnostics: Partial<Record<ConversationSource, SourceDiagnostic>> = {};
   private timer?: ReturnType<typeof setInterval>;
   private running = false;
   private disposed = false;
@@ -50,10 +63,11 @@ export class ConversationSyncService implements vscode.Disposable {
 
   start(): void {
     if(this.disposed||this.timer)return;
-    void this.poll();
+    if(!vscode.workspace.getConfiguration('lv24.desktop').get<boolean>('syncEnabled',true))return;
     this.schedule();
+    void this.poll();
   }
-  restart(): void {
+  reconfigure(): void {
     if(this.timer)clearInterval(this.timer);
     this.timer=undefined;
     this.start();
@@ -64,21 +78,35 @@ export class ConversationSyncService implements vscode.Disposable {
   }
 
   get pendingCount(): number { return this.state.pending.length; }
-  sourceStatus(source: ConversationSource): { identity: string; cursor: string; lastSyncAt: number; pending: number } {
+  sourceStatus(source: ConversationSource): SourceDiagnostic {
     const entry=this.state.sources[source];
     return {
+      source,
+      status:this.lastDiagnostics[source]?.status??'unavailable',
       identity:entry?.identity??'',
       cursor:entry?.cursor??'',
       lastSyncAt:entry?.lastSyncAt??0,
-      pending:this.state.pending.filter(message=>message.source===source).length
+      pending:this.state.pending.filter(message=>message.source===source).length,
+      detail:this.lastDiagnostics[source]?.detail
+    };
+  }
+  allSourceStatuses(): Record<ConversationSource, SourceDiagnostic> {
+    return {
+      desktop:this.sourceStatus('desktop'),
+      web:this.sourceStatus('web'),
+      codex:this.sourceStatus('codex')
     };
   }
   get summary(): string {
     const count=this.pendingCount;
     const codex=this.sourceStatus('codex');
-    const last=Math.max(0,...Object.values(this.state.sources).map(value=>value?.lastSyncAt??0));
+    const last=Math.max(0,...Object.values(this.state.sources).map(value=>value?.lastSyncAt??0),...Object.values(this.lastDiagnostics).map(value=>value?.lastSyncAt??0));
     const codexTag=codex.identity?' · codex '+codex.identity.replace(/^codex:/,'').slice(0,8)+(codex.pending?' ('+codex.pending+' pending)':''):'';
+    const statuses=['desktop','web','codex']
+      .map(s=>`${s}:${this.sourceStatus(s as ConversationSource).status}`)
+      .join(', ');
     return (count?count+' external messages waiting':'No external messages waiting')+codexTag+
+      ' · '+statuses+
       (last?' · synced '+new Date(last).toLocaleTimeString():' · waiting for first sync');
   }
   pendingMessages(): PendingConversationMessage[] {
@@ -89,9 +117,8 @@ export class ConversationSyncService implements vscode.Disposable {
   mergeTranscript(base: readonly TranscriptMessage[], pending=this.pendingMessages()): TranscriptMessage[] {
     return mergeConversationTranscript(base,pending);
   }
-
   async syncNow(): Promise<SyncResult> {
-    if(this.running)return {status:'busy',imported:0,pending:this.pendingCount,detail:'A synchronization pass is already running.'};
+    if(this.running)return {status:'busy',imported:0,pending:this.pendingCount,detail:'A synchronization pass is already running.',sources:this.allSourceStatuses()};
     this.running=true;
     let imported=0,available=0,busy=0;
     const busySources:ConversationSource[]=[];
@@ -104,21 +131,24 @@ export class ConversationSyncService implements vscode.Disposable {
         const web=await this.capture('web',true,port);
         imported+=web.imported;available+=web.status==='synced'||web.status==='empty'?1:0;busy+=web.status==='busy'?1:0;
         if(web.status==='busy')busySources.push('web');
+      }else{
+        this.recordDiagnostic('web','unavailable','','disabled (webDebugPort=0)');
       }
       const codex=await this.capture('codex',true);
       imported+=codex.imported;available+=codex.status==='synced'||codex.status==='empty'?1:0;busy+=codex.status==='busy'?1:0;
       if(codex.status==='busy')busySources.push('codex');
+      const sources=this.allSourceStatuses();
+      const summaryParts=(['desktop','web','codex'] as ConversationSource[]).map(s=>`${s}: ${sources[s].status}${sources[s].detail?` (${sources[s].detail})`:''}`);
       if(imported||available){
         const busyNote=busySources.length?' ('+busySources.join(', ')+' still active; wait for turn completion to import active turns)':'';
-        return {status:'synced',imported,pending:this.pendingCount,detail:(imported?'Imported visible conversation messages.':'Conversation snapshots are up to date.')+busyNote};
+        return {status:'synced',imported,pending:this.pendingCount,detail:(imported?'Imported visible conversation messages.':'Conversation snapshots are up to date.')+busyNote+' ['+summaryParts.join('; ')+']',sources};
       }
-      if(busy)return {status:'busy',imported:0,pending:this.pendingCount,detail:'A source is still generating or the Desktop bridge is busy ('+busySources.join(', ')+').'};
-      return {status:'unavailable',imported:0,pending:this.pendingCount,detail:'No readable ChatGPT Desktop, ChatGPT Web, or Codex conversation was found.'};
+      if(busy)return {status:'busy',imported:0,pending:this.pendingCount,detail:'A source is still generating or the Desktop bridge is busy ('+busySources.join(', ')+'). ['+summaryParts.join('; ')+']',sources};
+      return {status:'unavailable',imported:0,pending:this.pendingCount,detail:'No readable ChatGPT Desktop, ChatGPT Web, or Codex conversation was found. ['+summaryParts.join('; ')+']',sources};
     }finally{
       this.running=false;
     }
   }
-
   private async poll(): Promise<void> {
     if(this.disposed||this.running||!vscode.workspace.getConfiguration('lv24.desktop').get<boolean>('syncEnabled',true))return;
     this.running=true;
@@ -126,24 +156,54 @@ export class ConversationSyncService implements vscode.Disposable {
       await this.capture('desktop',false);
       const port=vscode.workspace.getConfiguration('lv24.desktop').get<number>('webDebugPort',0);
       if(Number.isInteger(port)&&port>0&&port<=65535)await this.capture('web',false,port);
+      else this.recordDiagnostic('web','unavailable','','disabled (webDebugPort=0)');
       await this.capture('codex',false);
     }finally{this.running=false;}
   }
 
-  private async capture(source:ConversationSource,manual:boolean,webPort=0):Promise<{status:'synced'|'busy'|'unavailable'|'empty';imported:number}>{
+  private recordDiagnostic(source:ConversationSource,status:SourceSyncState,identity:string,detail?:string):void{
+    const prev=this.state.sources[source];
+    this.lastDiagnostics[source]={
+      source,
+      status,
+      identity:identity||prev?.identity||'',
+      cursor:prev?.cursor||'',
+      lastSyncAt:Date.now(),
+      pending:this.state.pending.filter(m=>m.source===source).length,
+      detail
+    };
+  }
+
+  private async capture(source:ConversationSource,manual:boolean,webPort=0):Promise<{status:SourceSyncState;imported:number}>{
     let snapshot:ConversationSnapshot|undefined;
+    const workspaceDirs=(vscode.workspace.workspaceFolders??[])
+      .filter(folder=>folder.uri.scheme==='file')
+      .map(folder=>folder.uri.fsPath);
     try{
       if(source==='desktop')snapshot=await readDesktopConversationIfIdle();
       else if(source==='web')snapshot=await readChatGptWebConversationIfIdle(webPort);
-      else snapshot=readCodexConversation();
+      else snapshot=readCodexConversation({workspaceDirs});
     }catch(error){
       const message=error instanceof Error?error.message:String(error);
       if(manual)log('Manual '+source+' conversation sync unavailable: '+message);
+      this.recordDiagnostic(source,'unavailable','',message);
       return {status:'unavailable',imported:0};
     }
-    if(!snapshot)return {status:source==='codex'?'unavailable':'busy',imported:0};
-    if(!snapshot.idle||snapshot.streaming)return {status:'busy',imported:0};
-    if(!snapshot.turnKeys.length||!snapshot.messages.length)return {status:'empty',imported:0};
+    if(!snapshot){
+      const status:SourceSyncState=source==='codex'?'unavailable':'busy';
+      const detail=source==='codex'?'no matching user-facing session in ~/.codex/sessions':'bridge busy or not reachable';
+      this.recordDiagnostic(source,status,'',detail);
+      return {status,imported:0};
+    }
+    if(!snapshot.idle||snapshot.streaming){
+      const detail=snapshot.streaming?'streaming or active turn':'composer draft or open dialog';
+      this.recordDiagnostic(source,'busy',snapshot.identity,detail);
+      return {status:'busy',imported:0};
+    }
+    if(!snapshot.turnKeys.length||!snapshot.messages.length){
+      this.recordDiagnostic(source,'empty',snapshot.identity,'no completed turns');
+      return {status:'empty',imported:0};
+    }
 
     const previous=this.state.sources[source];
     const keys=[...snapshot.turnKeys];
@@ -187,6 +247,7 @@ export class ConversationSyncService implements vscode.Disposable {
       lastSyncAt:seenAt
     };
     this.trimPending();
+    this.recordDiagnostic(source,'synced',snapshot.identity,imported?`imported ${imported}`:'up to date');
     await this.persist();
     if(imported||manual)this.emitter.fire();
     return {status:'synced',imported};

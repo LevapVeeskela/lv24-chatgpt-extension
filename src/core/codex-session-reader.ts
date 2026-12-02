@@ -5,13 +5,14 @@ import type { ConversationMessage, ConversationSnapshot } from '../ui/conversati
 
 const MAX_SESSION_BYTES = 24 * 1024 * 1024;
 const ACTIVE_TURN_FRESH_MS = 30_000;
-let cachedPath = '';
+let cachedKey = '';
 let cachedMtime = 0;
 let cachedSnapshot: ConversationSnapshot | undefined;
 const statFreshness = (mtimeMs: number) => Date.now() - mtimeMs <= ACTIVE_TURN_FRESH_MS;
 
 interface SessionMeta {
   id?: string;
+  cwd?: string;
   originator?: string;
   thread_source?: string;
   source?: unknown;
@@ -47,29 +48,25 @@ function metaFor(file: string): SessionMeta | undefined {
     } finally { fs.closeSync(fd); }
   } catch { return undefined; }
 }
-
-/** Read-only import of the latest user-facing Codex TUI/Desktop session.
- * Excludes codex exec subprocesses and subagent worktrees to avoid feedback loops. */
-export function readCodexConversation(): ConversationSnapshot | undefined {
-  const root=path.join(os.homedir(),'.codex','sessions');
-  const files:string[]=[];
-  walk(root,4,files);
-  const candidates=files.map(file=>{
-    try {
-      const stat=fs.statSync(file);
-      return {file,mtime:stat.mtimeMs,size:stat.size,meta:metaFor(file)};
-    } catch { return undefined; }
-  }).filter((item):item is {file:string;mtime:number;size:number;meta:SessionMeta} =>
-    !!item?.meta && item.meta.thread_source==='user' &&
-    typeof item.meta.id==='string' &&
-    typeof item.meta.originator==='string' &&
-    /^(codex-tui|codex-desktop|codex-app)$/i.test(item.meta.originator) &&
-    !(item.meta.source && typeof item.meta.source==='object'));
-  candidates.sort((a,b)=>b.mtime-a.mtime);
-  const selected=candidates[0];
-  if(!selected)return undefined;
-  if(selected.file===cachedPath&&selected.mtime===cachedMtime)return cachedSnapshot;
-  const raw=readTail(selected.file,selected.size);
+function normalizeDir(value?: string): string {
+  if (!value || typeof value !== 'string') return '';
+  const resolved = path.resolve(value);
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+function matchesWorkspace(metaCwd: string | undefined, workspaceDirs: readonly string[]): boolean {
+  if (!workspaceDirs.length) return true;
+  const sessionDir = normalizeDir(metaCwd);
+  if (!sessionDir) return false;
+  return workspaceDirs.some(dir => {
+    const norm = normalizeDir(dir);
+    return norm && (sessionDir === norm || sessionDir.startsWith(norm + path.sep) || norm.startsWith(sessionDir + path.sep));
+  });
+}
+function parseSessionMessages(file: string, size: number): {
+  messages: ConversationMessage[];
+  streaming: boolean;
+} {
+  const raw=readTail(file,size);
   const records=raw.split(/\r?\n/).filter(Boolean);
   const messages:ConversationMessage[]=[];
   let latestTurn='';
@@ -107,16 +104,57 @@ export function readCodexConversation(): ConversationSnapshot | undefined {
     lastType=String(parsed.payload?.type||parsed.type||'');
   }catch{}
   const hasOpenTurn=latestUserIndex>latestCompleteIndex||(!!latestTurn&&!completed.has(latestTurn)&&lastType!=='task_complete');
-  const streaming=hasOpenTurn&&statFreshness(selected.mtime);
+  const statMtime = fs.statSync(file).mtimeMs;
+  return { messages: messages.slice(-240), streaming: hasOpenTurn && statFreshness(statMtime) };
+}
+
+export interface ReadCodexOptions {
+  readonly workspaceDirs?: readonly string[];
+}
+
+/** Read-only import of the latest matching user-facing Codex TUI/Desktop session.
+ * Prefers sessions matching the current workspace cwd and having completed messages.
+ * Excludes codex exec subprocesses and subagent worktrees to avoid feedback loops. */
+export function readCodexConversation(options: ReadCodexOptions = {}): ConversationSnapshot | undefined {
+  const workspaceDirs=(options.workspaceDirs??[]).map(normalizeDir).filter(Boolean);
+  const root=path.join(os.homedir(),'.codex','sessions');
+  const files:string[]=[];
+  walk(root,4,files);
+  const candidates=files.map(file=>{
+    try {
+      const stat=fs.statSync(file);
+      return {file,mtime:stat.mtimeMs,size:stat.size,meta:metaFor(file)};
+    } catch { return undefined; }
+  }).filter((item):item is {file:string;mtime:number;size:number;meta:SessionMeta} =>
+    !!item?.meta && item.meta.thread_source==='user' &&
+    typeof item.meta.id==='string' &&
+    typeof item.meta.originator==='string' &&
+    /^(codex-tui|codex-desktop|codex-app)$/i.test(item.meta.originator) &&
+    !(item.meta.source && typeof item.meta.source==='object'));
+  const scoped=workspaceDirs.length?candidates.filter(item=>matchesWorkspace(item.meta.cwd,workspaceDirs)):candidates;
+  const pool=scoped.length?scoped:candidates;
+  pool.sort((a,b)=>b.mtime-a.mtime);
+  let selected=pool[0];
+  if(!selected)return undefined;
+  for(const candidate of pool){
+    const parsed=parseSessionMessages(candidate.file,candidate.size);
+    if(parsed.messages.length>0){
+      selected=candidate;
+      break;
+    }
+  }
+  const cacheKey=selected.file+'|'+workspaceDirs.join(';');
+  if(cacheKey===cachedKey&&selected.mtime===cachedMtime)return cachedSnapshot;
+  const parsed=parseSessionMessages(selected.file,selected.size);
   const snapshot:ConversationSnapshot={
     identity:'codex:'+selected.meta.id,
-    turnKeys:messages.map(message=>message.id),
-    messages:messages.slice(-240),
-    streaming,
-    idle:!streaming,
+    turnKeys:parsed.messages.map(message=>message.id),
+    messages:parsed.messages,
+    streaming:parsed.streaming,
+    idle:!parsed.streaming,
     capturedAt:selected.mtime
   };
-  cachedPath=selected.file;
+  cachedKey=cacheKey;
   cachedMtime=selected.mtime;
   cachedSnapshot=snapshot;
   return snapshot;

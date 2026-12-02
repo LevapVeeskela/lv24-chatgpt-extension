@@ -46,8 +46,7 @@ export function inspectConversation(): ConversationSnapshot {
   const messages: ConversationMessage[] = [];
   for (let index = 0; index < turns.length; index++) {
     const turn = turns[index];
-    const turnKey = turnKeys[index];
-    if (!turnKey) continue;
+    const turnKey = turnKeys[index] || `turn-${index + 1}`;
     const state = turn.getAttribute('data-talvt-turn-state') || turn.querySelector('[data-talvt-turn-state]')?.getAttribute('data-talvt-turn-state');
     if (state === 'in_progress' || (streaming && index === turns.length - 1)) continue;
 
@@ -63,16 +62,47 @@ export function inspectConversation(): ConversationSnapshot {
     }
 
     const legacy = Array.from(turn.querySelectorAll('[data-message-author-role]')).filter(visible);
-    for (const role of roles) {
-      const selected = legacy.filter(node => node.getAttribute('data-message-author-role') === role);
-      const text = selected.map(readText).filter(Boolean).join('\n\n').slice(0, 100_000);
-      if (text) messages.push({ id: turnKey + ':' + role, turnKey, role, text });
+    if (legacy.length) {
+      for (const role of roles) {
+        const selected = legacy.filter(node => node.getAttribute('data-message-author-role') === role);
+        const text = selected.map(readText).filter(Boolean).join('\n\n').slice(0, 100_000);
+        if (text) messages.push({ id: turnKey + ':' + role, turnKey, role, text });
+      }
+      continue;
+    }
+
+    const bodyText = readText(turn).slice(0, 100_000);
+    if (bodyText) {
+      const role: 'user' | 'assistant' = turn.querySelector('[data-message-author-role="user"],[data-content-search-unit-key$=":user"]') ? 'user' : 'assistant';
+      messages.push({ id: turnKey + ':' + role, turnKey, role, text: bodyText });
     }
   }
 
+  if (!messages.length && !streaming) {
+    const fallbackBlocks = Array.from(document.querySelectorAll('[data-message-author-role],[data-content-search-unit-key],[data-response-body]')).filter(visible);
+    const seen = new Set<string>();
+    for (let i = 0; i < fallbackBlocks.length; i++) {
+      const el = fallbackBlocks[i];
+      if (fallbackBlocks.some(other => other !== el && other.contains(el))) continue;
+      const text = readText(el).slice(0, 100_000);
+      if (!text) continue;
+      const attrRole = el.getAttribute('data-message-author-role') || (el.getAttribute('data-content-search-unit-key')?.endsWith(':user') ? 'user' : 'assistant');
+      const role: 'user' | 'assistant' = attrRole === 'user' ? 'user' : 'assistant';
+      const key = el.getAttribute('data-turn-key') || el.getAttribute('data-content-search-unit-key') || el.getAttribute('data-response-body') || `block-${i + 1}`;
+      const id = `${key}:${role}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      messages.push({ id, turnKey: key, role, text });
+    }
+  }
+
+  const effectiveKeys = turnKeys.length
+    ? turnKeys.map((k, idx) => k || `turn-${idx + 1}`)
+    : Array.from(new Set(messages.map(m => m.turnKey)));
+
   return {
     identity: location.href,
-    turnKeys,
+    turnKeys: effectiveKeys,
     messages: messages.slice(-240),
     streaming,
     idle,

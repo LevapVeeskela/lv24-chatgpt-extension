@@ -70,7 +70,7 @@ test('four manifest vendors, old extension identity and new canonical repository
 
 test('cold-start model menus remain populated when Desktop discovery is unavailable',async()=>{
  const store=storage();const catalog=new DesktopCatalogStore(store,async()=>{throw Error('Desktop mode unavailable');});
- assert.deepEqual(catalog.view('chat').models.map(m=>m.label),['GPT-6.2','GPT-6','GPT-5.6 Sol']);
+ assert.deepEqual(catalog.view('chat').models.map(m=>m.label),['GPT-6.2','GPT-6.2 Sol','GPT-6.2 Astra','GPT-6','GPT-5.6 Sol']);
  assert.equal(catalog.view('work').models.length,10);
  assert.equal(catalog.view('chat').source,'baseline');
  await catalog.refresh(true);
@@ -114,7 +114,7 @@ test('provider returns separated models immediately even with pending discovery'
  try{
   const models=await chat.provideLanguageModelChatInformation({},token);
   const workModels=await work.provideLanguageModelChatInformation({},token);
-  assert.deepEqual(models.map(m=>m.name),['GPT-6.2','GPT-6','GPT-5.6 Sol']);
+  assert.deepEqual(models.map(m=>m.name),['GPT-6.2','GPT-6.2 Sol','GPT-6.2 Astra','GPT-6','GPT-5.6 Sol']);
   assert.equal(workModels.length,10);
   assert.ok(models.every(m=>m.detail.includes('not verified')));
   assert.ok(models.every(m=>m.id.startsWith('chatgpt-web-')));

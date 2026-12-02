@@ -176,7 +176,7 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(vscode.lm.registerLanguageModelChatProvider(UI_VENDOR, uiProvider));
   context.subscriptions.push(vscode.lm.registerLanguageModelChatProvider(WORK_VENDOR, workProvider));
   context.subscriptions.push(vscode.lm.registerLanguageModelChatProvider(ORCHESTRATOR_VENDOR, orchestratorProvider));
-  context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e=>{if(e.affectsConfiguration('lv24.codex.transport'))codexProvider.refresh();if(e.affectsConfiguration('lv24.desktop')){uiProvider.refresh();workProvider.refresh();if(e.affectsConfiguration('lv24.desktop.syncIntervalSeconds'))sync.restart();}}));
+  context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e=>{if(e.affectsConfiguration('lv24.codex.transport'))codexProvider.refresh();if(e.affectsConfiguration('lv24.desktop')){uiProvider.refresh();workProvider.refresh();if(e.affectsConfiguration('lv24.desktop.syncIntervalSeconds'))sync.reconfigure();}}));
 
   context.subscriptions.push(
     vscode.commands.registerCommand('lv24-codex-chatgpt.signIn', () => {
@@ -207,16 +207,19 @@ export function activate(context: vscode.ExtensionContext): void {
 
   context.subscriptions.push(vscode.commands.registerCommand('lv24.desktop.syncConversation',async()=>{
     const result=await sync.syncNow();
+    const breakdown=result.sources
+      ? ' ['+(['desktop','web','codex'] as const).map(s=>{const d=result.sources![s];return `${s}: ${d.status}${d.detail?` (${d.detail})`:''}`;}).join('; ')+']'
+      : '';
     if(result.status==='synced'){
       const detail=result.imported
         ? 'Captured '+result.imported+' conversation messages.'
         : 'All readable conversations are already synchronized.';
       const extra=result.detail&&result.detail.includes('still active')?' '+result.detail:'';
-      void vscode.window.showInformationMessage('LV24: '+detail+extra+' '+result.pending+' messages will be included in the next LV24 request. The visible Copilot history is not modified.');
+      void vscode.window.showInformationMessage('LV24: '+detail+extra+' '+result.pending+' messages will be included in the next LV24 request.'+breakdown+' The visible Copilot history is not modified.');
     }else if(result.status==='busy'){
-      void vscode.window.showInformationMessage('LV24: '+(result.detail||'a conversation is still generating or Desktop is busy. Automatic synchronization will retry when it is idle.'));
+      void vscode.window.showInformationMessage('LV24: '+(result.detail||'a conversation is still generating or Desktop is busy. Automatic synchronization will retry when it is idle.')+breakdown);
     }else{
-      void vscode.window.showWarningMessage('LV24: no readable conversation source found. Check ChatGPT Desktop Bridge, Codex Desktop, or configure the optional ChatGPT Web debugging port.');
+      void vscode.window.showWarningMessage('LV24: no readable conversation source found. Check ChatGPT Desktop Bridge, Codex Desktop, or configure the optional ChatGPT Web debugging port.'+breakdown);
     }
   }));
 

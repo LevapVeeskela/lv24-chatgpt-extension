@@ -1,5 +1,6 @@
 import { cleanUserPrompt, type TranscriptMessage } from '../ui/prompt';
 
+export type { TranscriptMessage };
 export interface ExternalTranscriptMessage { readonly role:'user'|'assistant'; readonly text:string; }
 
 /** Insert externally observed turns before the current Copilot request, without duplicating exact history. */
