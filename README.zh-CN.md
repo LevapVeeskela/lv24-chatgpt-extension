@@ -32,7 +32,7 @@
 2. 在 VS Code 执行 **Extensions: Install from VSIX...**，或运行：
 
 ```powershell
-code --install-extension .\lv24-chatgpt-extension-0.10.0.vsix --force
+code --install-extension .\lv24-chatgpt-extension-0.10.1.vsix --force
 ```
 
 3. 重新加载 VS Code，打开受信任的项目，并进入 Activity Bar 中的 **LV24 ChatGPT Extension**。

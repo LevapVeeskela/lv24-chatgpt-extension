@@ -32,7 +32,7 @@
 2. Выполни **Extensions: Install from VSIX...** либо:
 
 ```powershell
-code --install-extension .\lv24-chatgpt-extension-0.10.0.vsix --force
+code --install-extension .\lv24-chatgpt-extension-0.10.1.vsix --force
 ```
 
 3. Перезагрузи VS Code, открой доверенный проект и панель **LV24 ChatGPT Extension**.

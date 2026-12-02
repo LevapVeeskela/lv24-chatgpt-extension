@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.1 — longer Desktop timeout and Codex session sync resilience
+
+- EN: Increase `lv24.desktop.timeoutSeconds` maximum to 7200 seconds (2 hours) and automatically extend active Desktop streaming waits up to the configured deadline without replaying requests.
+- RU: Максимальное значение `lv24.desktop.timeoutSeconds` увеличено до 7200 секунд (2 часа), а ожидание активного стриминга ChatGPT Desktop автоматически продлевается до дедлайна без повторной отправки запроса.
+- Treat stale open Codex session files (no `mtime` update for over 30 seconds) as non-streaming so completed turns can still be synced after interruptions, and surface active sources and Codex session status in sync feedback and the Management view.
+- Package `lv24-chatgpt-extension-0.10.1.vsix`.
+
 ## 0.10.0 — cross-client conversation synchronization and project rename
 
 - Add a **Synchronize conversations** sidebar action and command, plus automatic 15-second idle polling.

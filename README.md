@@ -32,7 +32,7 @@ Requirements: VS Code 1.146+; trusted local workspace; an authorized, signed-in 
 2. In VS Code run **Extensions: Install from VSIX...**, or:
 
 ```powershell
-code --install-extension .\lv24-chatgpt-extension-0.10.0.vsix --force
+code --install-extension .\lv24-chatgpt-extension-0.10.1.vsix --force
 ```
 
 3. Reload VS Code, open a trusted project, and open **LV24 ChatGPT Extension** in the Activity Bar.

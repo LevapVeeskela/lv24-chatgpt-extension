@@ -2,7 +2,7 @@
   "name": "lv24-codex-chatgpt",
   "displayName": "%extension.name%",
   "description": "%extension.description%",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "publisher": "lv24",
   "private": true,
   "license": "Apache-2.0",
@@ -206,7 +206,7 @@
         "lv24.desktop.timeoutSeconds": {
           "type": "number",
           "minimum": 30,
-          "maximum": 1800,
+          "maximum": 7200,
           "default": 900,
           "scope": "application",
           "description": "%setting.lv24.desktop.timeoutSeconds%"
@@ -425,7 +425,7 @@
   "scripts": {
     "compile": "npm run clean && tsc -p .",
     "watch": "tsc -w -p .",
-    "package": "vsce package --allow-missing-repository --out lv24-chatgpt-extension-0.10.0.vsix",
+    "package": "vsce package --allow-missing-repository --out lv24-chatgpt-extension-0.10.1.vsix",
     "test": "npm run compile && node --test tests/*.test.cjs",
     "vscode:prepublish": "npm run compile",
     "clean": "node -e \"require('node:fs').rmSync('out',{recursive:true,force:true})\""
