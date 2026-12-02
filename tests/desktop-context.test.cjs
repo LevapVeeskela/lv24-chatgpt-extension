@@ -78,3 +78,22 @@ test('literal excerpt from a large omitted first request preserves a project fac
  assert.ok(p.prompt.endsWith('Continue safely'));
  assert.ok(p.inputTokens<=2500);
 });
+test('adopts external turns appended to the same verified Desktop conversation',()=>{
+ const manager=seeded();
+ const external=[
+  {turnKey:'id2',role:'user',text:'Asked directly in Desktop'},
+  {turnKey:'id2',role:'assistant',text:'Desktop answer'}
+ ];
+ const observed=state(['older-history','id1','id2'],'Desktop answer');
+ assert.equal(manager.adoptExternal('scope',observed,external),true);
+ const merged=[...initial,m('Found bug 1','assistant'),...external.map(x=>m(x.text,x.role)),m('Continue after sync')];
+ const plan=manager.plan('scope',merged,observed,budget,'',true);
+ assert.equal(plan.reuse,true);
+ assert.equal(plan.prompt,'Continue after sync');
+});
+test('does not adopt external turns from a different conversation or missing anchor',()=>{
+ const manager=seeded();
+ const external=[{turnKey:'id2',role:'user',text:'External question'}];
+ assert.equal(manager.adoptExternal('scope',{...state(['other','id2'],'Answer'),identity:'other-app'},external),false);
+ assert.equal(manager.adoptExternal('scope',state(['other','id2'],'Answer'),external),false);
+});

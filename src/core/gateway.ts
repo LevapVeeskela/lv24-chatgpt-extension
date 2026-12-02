@@ -103,6 +103,9 @@ export class AgentGateway implements vscode.Disposable {
       diagnostics.status(diagnosticId,controller.signal.aborted?'cancelled':'failed');
       if (controller.signal.aborted) return;
       const message = errorMessage(error);
+      if(error instanceof DesktopRequestStateError&&error.kind==='submission-uncertain'&&error.cause){
+        log('Desktop delivery uncertainty cause: '+errorMessage(error.cause));
+      }
       log(route.transport + ' failed: ' + message);
       if (error instanceof DesktopRequestStateError && route.transport==='desktop') {
         // Resolve the provider call with an explicit failure notice rather than

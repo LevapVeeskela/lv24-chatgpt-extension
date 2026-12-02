@@ -5,7 +5,7 @@ const { selectChatGptTarget, CdpClient } = require('../out/ui/cdp');
 const { DesktopRequestStateError } = require('../out/ui/request-state');
 
 test('preserves local file links and tagged workspace metadata', () => {
-  const input = '[main](file:///c%3A/0project/lv24-agent-mcp/main) inspect\n<system_reminder><workspace_info>src/extension.ts</workspace_info></system_reminder>\n<tagged_files>main</tagged_files>';
+  const input = '[main](file:///c%3A/0project/lv24-chatgpt-extension/main) inspect\n<system_reminder><workspace_info>src/extension.ts</workspace_info></system_reminder>\n<tagged_files>main</tagged_files>';
   const result = cleanUserPrompt(input);
   assert.match(result, /file:\/\/\/c%3A\/0project/);
   assert.match(result, /src\/extension.ts/);

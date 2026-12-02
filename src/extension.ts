@@ -12,6 +12,7 @@ import { AgentGateway } from './core/gateway';
 import { TaskJournal } from './core/task-journal';
 import { registerManagement } from './core/management-view';
 import { registerMemoryCommands } from './core/workspace-memory';
+import { ConversationSyncService } from './core/conversation-sync';
 
 const CODEX_VENDOR = 'lv24-codex-chatgpt';
 const UI_VENDOR = 'lv24-chatgpt-ui';
@@ -160,20 +161,22 @@ function connectAllServices(
 export function activate(context: vscode.ExtensionContext): void {
   const journal = new TaskJournal(context.workspaceState);
   const gateway = new AgentGateway(journal);
+  const sync = new ConversationSyncService(context.workspaceState);
+  sync.start();
   registerMemoryCommands(context,journal);
-  const codexProvider = new CodexChatProvider(gateway);
+  const codexProvider = new CodexChatProvider(gateway,sync);
   const catalog = new DesktopCatalogStore(context.globalState);
-  registerManagement(context,journal,catalog);
-  const uiProvider = new ChatGptUiProvider(gateway,catalog,'chat');
-  const workProvider = new ChatGptUiProvider(gateway,catalog,'work');
-  const orchestratorProvider = new OrchestratorProvider(gateway);
-  context.subscriptions.push(gateway, codexProvider, uiProvider, workProvider);
+  registerManagement(context,journal,catalog,sync);
+  const uiProvider = new ChatGptUiProvider(gateway,catalog,'chat',sync);
+  const workProvider = new ChatGptUiProvider(gateway,catalog,'work',sync);
+  const orchestratorProvider = new OrchestratorProvider(gateway,sync);
+  context.subscriptions.push(gateway, sync, codexProvider, uiProvider, workProvider);
 
   context.subscriptions.push(vscode.lm.registerLanguageModelChatProvider(CODEX_VENDOR, codexProvider));
   context.subscriptions.push(vscode.lm.registerLanguageModelChatProvider(UI_VENDOR, uiProvider));
   context.subscriptions.push(vscode.lm.registerLanguageModelChatProvider(WORK_VENDOR, workProvider));
   context.subscriptions.push(vscode.lm.registerLanguageModelChatProvider(ORCHESTRATOR_VENDOR, orchestratorProvider));
-  context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e=>{if(e.affectsConfiguration('lv24.codex.transport'))codexProvider.refresh();if(e.affectsConfiguration('lv24.desktop')){uiProvider.refresh();workProvider.refresh();}}));
+  context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e=>{if(e.affectsConfiguration('lv24.codex.transport'))codexProvider.refresh();if(e.affectsConfiguration('lv24.desktop')){uiProvider.refresh();workProvider.refresh();if(e.affectsConfiguration('lv24.desktop.syncIntervalSeconds'))sync.restart();}}));
 
   context.subscriptions.push(
     vscode.commands.registerCommand('lv24-codex-chatgpt.signIn', () => {
@@ -201,6 +204,20 @@ export function activate(context: vscode.ExtensionContext): void {
       await connectAllServices(context, catalog, codexProvider, uiProvider, workProvider, true);
     })
   );
+
+  context.subscriptions.push(vscode.commands.registerCommand('lv24.desktop.syncConversation',async()=>{
+    const result=await sync.syncNow();
+    if(result.status==='synced'){
+      const detail=result.imported
+        ? 'Captured '+result.imported+' conversation messages.'
+        : 'All readable conversations are already synchronized.';
+      void vscode.window.showInformationMessage('LV24: '+detail+' '+result.pending+' messages will be included in the next LV24 request. The visible Copilot history is not modified.');
+    }else if(result.status==='busy'){
+      void vscode.window.showInformationMessage('LV24: a conversation is still generating or Desktop is busy. Automatic synchronization will retry when it is idle.');
+    }else{
+      void vscode.window.showWarningMessage('LV24: no readable conversation source found. Check ChatGPT Desktop Bridge, Codex Desktop, or configure the optional ChatGPT Web debugging port.');
+    }
+  }));
 
   context.subscriptions.push(
     vscode.commands.registerCommand('lv24-chatgpt-ui.restartApp', async () => {

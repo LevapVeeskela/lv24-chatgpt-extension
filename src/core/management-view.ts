@@ -7,6 +7,7 @@ import { baselineModels,modelSuffix } from '../ui/catalog';
 import { budgetFor } from './desktop-context';
 import { contextChoices,labelTokens,validContext } from './context-window-registry';
 import type { TaskJournal } from './task-journal';
+import type { ConversationSyncService } from './conversation-sync';
 
 class Row extends vscode.TreeItem {
  constructor(label:string, readonly children:Row[]=[], description?:string, icon?:string, command?:string){
@@ -40,12 +41,14 @@ export class ManagementView implements vscode.TreeDataProvider<Row>,vscode.Dispo
  private readonly emitter=new vscode.EventEmitter<Row|undefined|void>();
  readonly onDidChangeTreeData=this.emitter.event;
  private readonly unsubscribe:()=>void;
+ private readonly unsubscribeSync?:vscode.Disposable;
  private readonly timer:ReturnType<typeof setInterval>;
  private readonly listeners:vscode.Disposable[];
  private probe?:AbortController;
  private disposed=false;
- constructor(private readonly journal:TaskJournal){
+ constructor(private readonly journal:TaskJournal,private readonly sync?:ConversationSyncService){
   this.unsubscribe=diagnostics.subscribe(()=>this.refresh());
+  this.unsubscribeSync=sync?.onDidChange(()=>this.refresh());
   this.listeners=[vscode.workspace.onDidChangeConfiguration(e=>{if(e.affectsConfiguration('lv24'))this.refresh();}),
    vscode.workspace.onDidChangeWorkspaceFolders(()=>this.refresh()),
    vscode.workspace.onDidGrantWorkspaceTrust(()=>this.refresh())];
@@ -70,6 +73,7 @@ export class ManagementView implements vscode.TreeDataProvider<Row>,vscode.Dispo
    ...(c?[new Row(c.detail,[],undefined,'info')]:[])
   ];
   return [
+   new Row('Synchronize conversations',[],this.sync?.summary??'Automatic idle sync is unavailable','sync','lv24.desktop.syncConversation'),
    new Row('Connections',connections,undefined,'plug'),
    new Row('Settings',[
     new Row('Transport',[],config.get<string>('codex.transport','cli'),'gear','lv24.management.transport'),
@@ -113,10 +117,10 @@ export class ManagementView implements vscode.TreeDataProvider<Row>,vscode.Dispo
   }catch{if(!controller.signal.aborted&&!this.disposed)void vscode.window.showWarningMessage('LV24 connection check timed out or failed. Last successful snapshot retained.');}
   finally{this.probe=undefined;this.refresh();}
  }
- dispose(){this.disposed=true;this.probe?.abort();clearInterval(this.timer);this.unsubscribe();this.listeners.forEach(x=>x.dispose());this.emitter.dispose();}
+ dispose(){this.disposed=true;this.probe?.abort();clearInterval(this.timer);this.unsubscribe();this.unsubscribeSync?.dispose();this.listeners.forEach(x=>x.dispose());this.emitter.dispose();}
 }
-export function registerManagement(context:vscode.ExtensionContext,journal:TaskJournal,catalog?:DesktopCatalogStore){
- const view=new ManagementView(journal);
+export function registerManagement(context:vscode.ExtensionContext,journal:TaskJournal,catalog?:DesktopCatalogStore,sync?:ConversationSyncService){
+ const view=new ManagementView(journal,sync);
  const register=(id:string,run:()=>unknown)=>context.subscriptions.push(vscode.commands.registerCommand('lv24.management.'+id,run));
  context.subscriptions.push(view,vscode.window.registerTreeDataProvider('lv24.management',view));
  const select=async(key:string,values:string[],title:string)=>{

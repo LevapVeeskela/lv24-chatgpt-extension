@@ -42,6 +42,36 @@ export async function getChatGptTarget(port: number): Promise<string> {
   return selectChatGptTarget(await response.json(), port);
 }
 
+/** Optional, explicitly configured Chrome CDP endpoint for ChatGPT Web. */
+export function selectChatGptWebTarget(targets: unknown, port: number): string {
+  if (!Array.isArray(targets)) throw new Error('Invalid browser debugging target list.');
+  const pages = targets.filter(t => {
+    if (!t || t.type !== 'page' || typeof t.url !== 'string') return false;
+    try {
+      const url = new URL(t.url);
+      return url.protocol === 'https:' && ['chatgpt.com','chat.openai.com'].includes(url.hostname);
+    } catch { return false; }
+  });
+  if (pages.length !== 1 || typeof pages[0].webSocketDebuggerUrl !== 'string') {
+    throw new Error('Exactly one ChatGPT Web tab must be open in the configured browser profile.');
+  }
+  const url = new URL(pages[0].webSocketDebuggerUrl);
+  if (!['ws:','wss:'].includes(url.protocol) || !['127.0.0.1','localhost'].includes(url.hostname) ||
+      url.port !== String(port) || url.username || url.password ||
+      !url.pathname.startsWith('/devtools/page/')) {
+    throw new Error('Unexpected ChatGPT Web debugging WebSocket address.');
+  }
+  return url.href;
+}
+export async function getChatGptWebTarget(port: number): Promise<string> {
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid ChatGPT Web debugging port.');
+  const response = await fetch(`http://127.0.0.1:${port}/json`, {
+    signal: AbortSignal.timeout(TIMEOUT), redirect: 'error'
+  });
+  if (!response.ok) throw new Error(`Browser debugging endpoint returned HTTP ${response.status}.`);
+  return selectChatGptWebTarget(await response.json(), port);
+}
+
 export class CdpClient {
   private constructor(private readonly socket: SocketLike) {}
   private nextId = 1;
@@ -49,9 +79,15 @@ export class CdpClient {
   private readonly pending = new Map<number, PendingCall>();
 
   static async connect(port = 9222): Promise<CdpClient> {
+    return CdpClient.connectTarget(getChatGptTarget(port));
+  }
+  static async connectWeb(port: number): Promise<CdpClient> {
+    return CdpClient.connectTarget(getChatGptWebTarget(port));
+  }
+  private static async connectTarget(target: Promise<string>): Promise<CdpClient> {
     let client: CdpClient | undefined;
     try {
-      const url = await getChatGptTarget(port);
+      const url = await target;
       const Constructor = (globalThis as unknown as { WebSocket?: WebSocketConstructor }).WebSocket;
       if (!Constructor) throw new Error('This VS Code runtime has no WebSocket client.');
       const socket = new Constructor(url);

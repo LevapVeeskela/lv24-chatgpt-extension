@@ -40,7 +40,7 @@ test('icon is a valid square PNG of at least 128 pixels',()=>{
 test('localized README files reference current VSIX and exist with agent docs',()=>{
  for(const f of ['README.md','README.ru.md','README.zh-CN.md']){
   const doc=read(f);
-  assert.ok(doc.includes('lv24-codex-chatgpt-'+manifest.version+'.vsix'));
+  assert.ok(doc.includes('lv24-chatgpt-extension-'+manifest.version+'.vsix'));
   for(const match of doc.matchAll(/\]\(([^)]+)\)/g)){
    const target=match[1];
    if(!target.startsWith('http')&&!target.startsWith('#'))assert.ok(fs.existsSync(path.join(root,target)),f+': '+target);

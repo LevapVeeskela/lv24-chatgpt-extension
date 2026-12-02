@@ -22,7 +22,27 @@ test('after binding the new turn, reject swapped turn or chat even before text a
  t.validate(state({count:0,text:'',streaming:true}));
  assert.throws(()=>t.validate(state({turnKeys:['another-turn']})),/conversation changed/);
  assert.throws(()=>t.validate(state({identity:'another-chat'})),/conversation changed/);
- assert.throws(()=>new ResponseTracker(0,0,()=>{},true,[],true).accept(state({turnKeys:[]})),/submitted turn/);
+ assert.equal(new ResponseTracker(0,0,()=>{},true,[],true).accept(state({turnKeys:[]})),undefined);
+});
+test('tolerates older turns materialized before the baseline anchor while preserving the submitted turn',()=>{
+ const out=[],t=new ResponseTracker(1,1,value=>out.push(value),true,['baseline-turn'],true);
+ const snapshot=state({count:2,userCount:3,turnKeys:['older-turn','baseline-turn','new-turn']});
+ let answer;
+ for(let i=0;i<5;i++)answer=t.accept(snapshot);
+ assert.equal(answer,'Finished answer');
+ assert.deepEqual(out,['Finished answer']);
+});
+test('rejects multiple new turns after the baseline anchor',()=>{
+ const t=new ResponseTracker(1,1,()=>{},true,['baseline-turn'],true);
+ assert.throws(()=>t.validate(state({count:3,userCount:4,turnKeys:['older-turn','baseline-turn','new-turn','unexpected-turn']})),/conversation changed/);
+});
+test('rejects a conversation that no longer contains the baseline anchor',()=>{
+ const t=new ResponseTracker(1,1,()=>{},true,['baseline-turn'],true);
+ assert.throws(()=>t.validate(state({turnKeys:['other-chat-turn','new-turn']})),/conversation changed/);
+});
+test('does not mistake newly materialized historical responses for the submitted turn',()=>{
+ const t=new ResponseTracker(1,1,()=>{},true,['baseline-turn'],true);
+ assert.equal(t.accept(state({count:2,userCount:2,turnKeys:['older-turn','baseline-turn'],text:'Old response'})),undefined);
 });
 test('mode intent is advisory and does not authorize tool actions',()=>{
  assert.match(modeIntent('chat'),/ChatGPT \(Chat\)/);

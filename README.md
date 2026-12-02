@@ -1,12 +1,12 @@
-<p align="center"><img src="resources/icon.png" alt="LV24 Agents" width="128"></p>
+<p align="center"><img src="resources/icon.png" alt="LV24 ChatGPT Extension" width="128"></p>
 
-# LV24 Agents — ChatGPT & Codex for VS Code
+# LV24 ChatGPT Extension — ChatGPT & Codex for VS Code
 
 **English** · [Русский](README.ru.md) · [简体中文](README.zh-CN.md)
 
 A private, unofficial VS Code extension that brings native Codex agents and the Windows ChatGPT Desktop interface into VS Code Chat (including compatible Copilot Chat model pickers). Manage transports, orchestrate agent workflows, rotate internal chat context, and recover interrupted tasks without resetting your visible conversation.
 
-[Releases](https://github.com/LevapVeeskela/lv24-agents/releases) · [Agent instructions](AGENTS.md) · [Architecture / technical history](docs/technical-history-through-0.9.0.md)
+[Releases](https://github.com/LevapVeeskela/lv24-chatgpt-extension/releases) · [Russian installation guide](INSTALLATION_RU.md) · [Agent instructions](AGENTS.md) · [Architecture / technical history](docs/technical-history-through-0.9.0.md)
 
 > Apache-2.0 pre-release. Not affiliated with OpenAI, Microsoft or GitHub. This is not a model-only API, free subscription replacement or a way to bypass quotas. Use authorized accounts, tools and applicable service terms.
 
@@ -16,25 +16,26 @@ A private, unofficial VS Code extension that brings native Codex agents and the 
 | --- | --- |
 | Codex CLI / App Server | Native agent execution, JSON-RPC streaming and cancellation; CLI remains the default. |
 | ChatGPT Desktop | Experimental Windows UI bridge, verified model selection, reasoning positions and stable Markdown block streaming. |
+| Conversation synchronization | Manual sidebar sync button plus idle polling of ChatGPT Desktop, optional ChatGPT Web CDP and user-facing Codex Desktop sessions. External turns are merged into the next LV24 request without replaying or editing Copilot's visible history. |
 | Context rotation | Estimates a per-model/per-mode budget; opens a fresh internal Desktop chat and transfers bounded history when needed. Copilot's visible chat is unchanged. |
 | Repository routing | App Server discovers actual MCP tools, checks Remote Desktop Commander first, then verified GitHub repository/branch/HEAD before submission. CLI and Desktop use agent instructions. |
 | Orchestration | Virtual Analysis and Implementation models; planner, 1–4 analytical workers, dependency scheduler, synthesis and an explicitly approved single writer. |
 | Memory and recovery | Local task metadata, Git checkpoints, manually maintained project notes, unresolved-task review. |
 | Startup bootstrap | Initializes ChatGPT Desktop CDP, Remote Desktop Commander, Codex model discovery and read-only MCP checks after VS Code startup. |
-| Management | Native LV24 Agents sidebar with connection checks, role settings, task dependencies, progress and estimated context. |
+| Management | Native LV24 ChatGPT Extension sidebar with connection checks, role settings, task dependencies, progress and estimated context. |
 
 ## Installation
 
 Requirements: VS Code 1.146+; trusted local workspace; an authorized, signed-in Codex CLI for Codex; Windows ChatGPT Desktop for the optional UI bridge. Model and tool availability depend on the account and runtime.
 
-1. Obtain the matching VSIX from the private [GitHub release](https://github.com/LevapVeeskela/lv24-agents/releases) or build it locally.
+1. Obtain the matching VSIX from the private [GitHub release](https://github.com/LevapVeeskela/lv24-chatgpt-extension/releases) or build it locally.
 2. In VS Code run **Extensions: Install from VSIX...**, or:
 
 ```powershell
-code --install-extension .\lv24-codex-chatgpt-0.9.9.vsix --force
+code --install-extension .\lv24-chatgpt-extension-0.10.0.vsix --force
 ```
 
-3. Reload VS Code, open a trusted project, and open **LV24 Agents** in the Activity Bar.
+3. Reload VS Code, open a trusted project, and open **LV24 ChatGPT Extension** in the Activity Bar.
 4. By default, LV24 automatically starts ChatGPT Desktop with loopback CDP if it is closed, starts the official Remote Desktop Commander agent only if no remote process is already running, warms the Codex model catalog, and runs a bounded read-only MCP probe when one trusted local workspace is open.
 5. If ChatGPT is already open without CDP, LV24 asks before restarting it; save drafts and finish active responses first. Use **LV24: Connect All Services** to retry manually. Remote Commander process detection avoids duplicate launchers but does not itself prove cloud registration. Keep CDP loopback-only and never expose the debug port.
 
@@ -47,6 +48,17 @@ code --install-extension .\lv24-codex-chatgpt-0.9.9.vsix --force
 
 Orchestrator selections are virtual provider models, not additional native Copilot agent modes. Multiple turns consume applicable Codex allowance.
 
+## Conversation synchronization
+
+The **Synchronize conversations** button is available in the LV24 ChatGPT sidebar and the Command Palette (**LV24: Synchronize Conversations**). It performs a read-only capture of the visible history; it never sends a message, changes the active chat, interrupts generation or replays a request.
+
+Automatic synchronization runs every 15 seconds by default and only imports completed turns while the source is idle:
+- **ChatGPT Desktop:** the existing loopback UI Bridge.
+- **Codex Desktop / TUI:** read-only user-facing session records under `%USERPROFILE%\.codex\sessions`; internal `codex exec` runs and subagents are excluded.
+- **ChatGPT Web (optional):** set `lv24.desktop.webDebugPort` to a local Chrome remote-debugging port, for example `9223`. Start a dedicated Chrome profile with `chrome.exe --remote-debugging-port=9223 --user-data-dir="%LOCALAPPDATA%\LV24\ChatGPTWebProfile"`, sign in to ChatGPT there, and keep the port bound to loopback. Exactly one ChatGPT tab must be open in that profile. The default port `0` disables browser capture.
+
+New external user/assistant turns are queued in the current VS Code workspace and merged into the next successful ChatGPT, Codex or Orchestrator request. Exact messages already present in Copilot history are deduplicated. The VS Code Language Model API does not let an extension rewrite Copilot's visible transcript; synchronization updates the context sent with the next request, not the chat UI history. If a source is generating or the composer contains an unsent draft, capture waits until it is idle.
+
 ## Recommended settings
 
 Open user settings JSON or the LV24 sidebar. These are optional choices, not automatic changes to your account:
@@ -58,6 +70,9 @@ Open user settings JSON or the LV24 sidebar. These are optional choices, not aut
   "lv24.desktop.reasoningLevel": "2",
   "lv24.desktop.stream": true,
   "lv24.desktop.timeoutSeconds": 900,
+  "lv24.desktop.syncEnabled": true,
+  "lv24.desktop.syncIntervalSeconds": 15,
+  "lv24.desktop.webDebugPort": 0,
   "lv24.desktop.reuseVerifiedChat": true,
   "lv24.desktop.rotationThreshold": 0.75,
   "lv24.desktop.contextBudgets": {
@@ -122,7 +137,7 @@ If live discovery fails, cached labels remain visible; on a clean install the pr
 
 ## Model picker and adaptive context (0.9.5)
 
-Use the arrow beside a ChatGPT or ChatGPT Work model. Compatible VS Code hosts can expose native **Context Size (LV24 estimate)** and **Thinking Effort** choices. Total-budget presets: 16K, 24K, 32K, 48K, 64K, 128K, 256K, 400K, 512K. For a custom total budget (2,048–1,000,000), use LV24: Configure Model Context Budget in the command palette or the Settings section of LV24 Agents. The native contextSize field represents the input allowance; the advertised response reserve is added to obtain the selected total. These are operational estimates, not verified upstream limits. The provider advertises the selectable maximum independently of its rotation threshold. Conservative default budgets remain unchanged. If native controls are unavailable, disable lv24.desktop.nativeModelPicker and use the LV24 settings and per-mode reasoning controls. The native metadata uses the evolving chatProvider API; verified on the installed 1.148.0 host implementation, but visual picker E2E is not established.
+Use the arrow beside a ChatGPT or ChatGPT Work model. Compatible VS Code hosts can expose native **Context Size (LV24 estimate)** and **Thinking Effort** choices. Total-budget presets: 16K, 24K, 32K, 48K, 64K, 128K, 256K, 400K, 512K. For a custom total budget (2,048–1,000,000), use LV24: Configure Model Context Budget in the command palette or the Settings section of LV24 ChatGPT Extension. The native contextSize field represents the input allowance; the advertised response reserve is added to obtain the selected total. These are operational estimates, not verified upstream limits. The provider advertises the selectable maximum independently of its rotation threshold. Conservative default budgets remain unchanged. If native controls are unavailable, disable lv24.desktop.nativeModelPicker and use the LV24 settings and per-mode reasoning controls. The native metadata uses the evolving chatProvider API; verified on the installed 1.148.0 host implementation, but visual picker E2E is not established.
 
 The o200k_base tokenizer estimates normal text with a safety margin, with a conservative fallback for very large/pathological input. The actual private model tokenizer and server-side compaction remain unknown. Adaptive context reserve can grow according to a verified previous response; the current request is preserved, and context handoff retains marked literal decisions/test excerpts where space permits. Diagnostics show the estimated usage, configured total, effective input ceiling, reserve and reasoning.
 

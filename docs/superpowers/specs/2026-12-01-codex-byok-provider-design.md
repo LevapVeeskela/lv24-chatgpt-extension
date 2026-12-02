@@ -2,7 +2,7 @@
 
 - Date: 2026-12-01
 - Status: draft, awaiting owner approval
-- Project: `lv24-agent-mcp`
+- Project: `lv24-chatgpt-extension`
 - Scope: variant 2 (Copilot Chat + ChatGPT/Codex models + Desktop Commander MCP)
 
 ## Intent

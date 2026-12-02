@@ -10,16 +10,21 @@ import { diagnostics,type ContextMetrics } from './diagnostics-state';
 import { estimateTokens } from './token-budget';
 import { log } from '../log';
 import type { AgentRoute } from './gateway';
+import type { ConversationSyncService } from './conversation-sync';
 
 const contexts = new DesktopContextManager();
 
-export function desktopRoute(model: string, label: string, expectedMode?:DesktopMode, selection:DesktopSelection={}): AgentRoute {
+export function desktopRoute(model: string, label: string, expectedMode?:DesktopMode, selection:DesktopSelection={}, sync?:ConversationSyncService): AgentRoute {
   const workspace = vscode.workspace.workspaceFile?.toString() ??
       vscode.workspace.workspaceFolders?.map(folder => folder.uri.toString()).join('|') ?? 'no-folder';
   return {
     resource: 'desktop', workspace,
     transport: 'desktop', model,
     async run(request) {
+      const pending=sync?.pendingMessages()??[];
+      const pendingIds=pending.map(message=>message.id);
+      const transcript=sync?sync.mergeTranscript(request.transcript,pending):request.transcript;
+      const desktopExternal=pending.filter(message=>message.source==='desktop');
       const config = vscode.workspace.getConfiguration('lv24.desktop');
       const legacyLevel=config.get<string>('reasoningLevel','2');
       const level = expectedMode?config.get<string>(expectedMode+'ReasoningLevel','inherit'):legacyLevel;
@@ -44,9 +49,16 @@ export function desktopRoute(model: string, label: string, expectedMode?:Desktop
             if(request.diagnosticId)diagnostics.stage(request.diagnosticId,'Desktop awaiting manual confirmation');
             void vscode.window.showWarningMessage(manualActionMessage(kind));
           },
-          onStalled() {
-            if(request.diagnosticId)diagnostics.stage(request.diagnosticId,'Desktop awaiting response (no text progress)');
-            void vscode.window.showWarningMessage('LV24 has received no new response text from ChatGPT Desktop for 45 seconds. This may be normal thinking. If the same web chat has finished, check Desktop synchronization without resending the task.');
+          onStalled(state) {
+            const detail='streaming='+state.streaming+', turnComplete='+!!state.turnComplete+', completedAction='+state.completedAction+', responseChars='+state.text.length+', visibleTurns='+state.turnKeys.length;
+            if(request.diagnosticId)diagnostics.stage(request.diagnosticId,'Desktop stalled: '+detail);
+            log('Desktop response has made no text progress for 45 seconds: '+detail+'. Continuing to observe the same turn without resubmitting.');
+            const explanation=state.streaming
+              ? 'Desktop still reports an active response; a long reasoning pause may be normal.'
+              : state.turnComplete||state.completedAction
+                ? 'Desktop reports completion, but LV24 has not received stable response text.'
+                : 'Desktop does not report an active or completed response; check synchronization in the same conversation.';
+            void vscode.window.showWarningMessage('LV24 has received no new response text from ChatGPT Desktop for 45 seconds. '+explanation+' Do not resend the task.');
           },
           plan(mode,state) {
             const policy=[modeIntent(mode==='work'?'work':'chat'),repositoryAndMemory].filter(Boolean).join('\n\n');
@@ -54,14 +66,16 @@ export function desktopRoute(model: string, label: string, expectedMode?:Desktop
             const budget=budgetFor(expectedMode?modelSuffix(label):model.replace(/^(ui-|chatgpt-web-)/,''),mode,overrides,threshold);
             if(selection.context!==undefined){budget.limit=selection.context;budget.reserve=selection.reserve??budget.reserve;}
             budget.adaptive=config.get<boolean>('adaptiveContext',true);
-            plan = contexts.plan(scope,request.transcript,state,budget,policy,reuse);
+            if(desktopExternal.length)contexts.adoptExternal(scope,state,desktopExternal);
+            plan = contexts.plan(scope,transcript,state,budget,policy,reuse);
             metrics={mode,model,used:plan.estimatedUsed??plan.inputTokens,...budget,reserve:plan.responseReserve??budget.reserve,inputCeiling:plan.inputCeiling,reasoning:String(reasoningLevel),omitted:plan.omitted,reuse:plan.reuse,reason:plan.reason};
             if(request.diagnosticId)diagnostics.context(request.diagnosticId,metrics);
             log('Desktop context: '+plan.reason+', budget='+budget.limit+', estimated input tokens='+plan.inputTokens+', reasoning='+reasoningLevel+', omitted entries='+plan.omitted);
             return plan;
           },
           onComplete(_mode,state,answer) {
-            if (plan) { contexts.commit(scope,request.transcript,state,plan,answer); committed=true; }
+            if (plan) { contexts.commit(scope,transcript,state,plan,answer); committed=true; }
+            if(sync){sync.acknowledge(pendingIds);sync.markOwnTurn('desktop',state.identity,state.turnKeys);}
             if(metrics&&request.diagnosticId)diagnostics.context(request.diagnosticId,{...metrics,used:metrics.used+estimateTokens(answer)});
           }
         });

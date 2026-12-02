@@ -26,8 +26,8 @@ test('native management tree shows runs, dependencies, context and recovery',()=
   diagnostics.node(id,'first','completed');
   diagnostics.context(id,{mode:'chat',model:'virtual',used:1000,limit:4000,reserve:500,threshold:0.75,omitted:1,reuse:true,reason:'verified-prefix'});
   const tree=view.getChildren();
-  assert.deepEqual(tree.map(r=>r.label),['Connections','Settings','Requests','Recovery']);
-  const run=tree[2].children[0];assert.equal(run.label,'virtual');assert.equal(run.children.find(r=>r.label==='review').children[0].description,'first');
+  assert.deepEqual(tree.map(r=>r.label),['Synchronize conversations','Connections','Settings','Requests','Recovery']);
+  const run=tree[3].children[0];assert.equal(run.label,'virtual');assert.equal(run.children.find(r=>r.label==='review').children[0].description,'first');
   assert.equal(run.children.find(r=>r.label==='Estimated Desktop context').description,'1000 / 4000 est. tokens · chat');
   diagnostics.status(id,'completed');
  }finally{view.dispose();}

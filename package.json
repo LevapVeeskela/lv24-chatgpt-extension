@@ -2,7 +2,7 @@
   "name": "lv24-codex-chatgpt",
   "displayName": "%extension.name%",
   "description": "%extension.description%",
-  "version": "0.9.9",
+  "version": "0.10.0",
   "publisher": "lv24",
   "private": true,
   "license": "Apache-2.0",
@@ -88,6 +88,12 @@
         "title": "%command.lv24.management.refresh%",
         "category": "LV24",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "lv24.desktop.syncConversation",
+        "title": "%command.lv24.desktop.syncConversation%",
+        "category": "LV24",
+        "icon": "$(sync)"
       },
       {
         "command": "lv24.management.probe",
@@ -204,6 +210,28 @@
           "default": 900,
           "scope": "application",
           "description": "%setting.lv24.desktop.timeoutSeconds%"
+        },
+        "lv24.desktop.syncEnabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "%setting.lv24.desktop.syncEnabled%"
+        },
+        "lv24.desktop.syncIntervalSeconds": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 120,
+          "default": 15,
+          "scope": "application",
+          "description": "%setting.lv24.desktop.syncIntervalSeconds%"
+        },
+        "lv24.desktop.webDebugPort": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "default": 0,
+          "scope": "application",
+          "description": "%setting.lv24.desktop.webDebugPort%"
         },
         "lv24.desktop.contextBudgets": {
           "type": "object",
@@ -361,7 +389,7 @@
       "activitybar": [
         {
           "id": "lv24-control",
-          "title": "LV24 Agents",
+          "title": "LV24 ChatGPT",
           "icon": "resources/activity.svg"
         }
       ]
@@ -382,6 +410,11 @@
           "group": "navigation"
         },
         {
+          "command": "lv24.desktop.syncConversation",
+          "when": "view == lv24.management",
+          "group": "navigation@1"
+        },
+        {
           "command": "lv24.management.probe",
           "when": "view == lv24.management",
           "group": "navigation@2"
@@ -392,7 +425,7 @@
   "scripts": {
     "compile": "npm run clean && tsc -p .",
     "watch": "tsc -w -p .",
-    "package": "vsce package --allow-missing-repository",
+    "package": "vsce package --allow-missing-repository --out lv24-chatgpt-extension-0.10.0.vsix",
     "test": "npm run compile && node --test tests/*.test.cjs",
     "vscode:prepublish": "npm run compile",
     "clean": "node -e \"require('node:fs').rmSync('out',{recursive:true,force:true})\""
@@ -406,9 +439,9 @@
   "icon": "resources/icon.png",
   "repository": {
     "type": "git",
-    "url": "https://github.com/LevapVeeskela/lv24-agents.git"
+    "url": "https://github.com/LevapVeeskela/lv24-chatgpt-extension.git"
   },
-  "homepage": "https://github.com/LevapVeeskela/lv24-agents",
+  "homepage": "https://github.com/LevapVeeskela/lv24-chatgpt-extension",
   "keywords": [
     "codex",
     "chatgpt",

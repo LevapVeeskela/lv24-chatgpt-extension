@@ -6,12 +6,13 @@ import { desktopRoute } from '../core/desktop-route';
 import { desktopConfiguration,resolveDesktopSelection,type ModelInfo } from '../core/model-configuration';
 import { budgetFor } from '../core/desktop-context';
 import { modelSuffix,type DesktopMode } from './catalog';
+import type { ConversationSyncService } from '../core/conversation-sync';
 
 export class ChatGptUiProvider implements vscode.LanguageModelChatProvider, vscode.Disposable {
  private readonly changeEmitter = new vscode.EventEmitter<void>();
  readonly onDidChangeLanguageModelChatInformation = this.changeEmitter.event;
  private readonly unsubscribe:()=>void;
- constructor(private readonly gateway:AgentGateway,private readonly catalog:DesktopCatalogStore,private readonly mode:DesktopMode){
+ constructor(private readonly gateway:AgentGateway,private readonly catalog:DesktopCatalogStore,private readonly mode:DesktopMode,private readonly sync?:ConversationSyncService){
   this.unsubscribe=catalog.subscribe(()=>this.changeEmitter.fire());
  }
  private id(label:string){return (this.mode==='chat'?'chatgpt-web-':'chatgpt-work-')+modelSuffix(label);}
@@ -43,7 +44,7 @@ export class ChatGptUiProvider implements vscode.LanguageModelChatProvider, vsco
     const config=vscode.workspace.getConfiguration('lv24.desktop');
     const base=budgetFor(modelSuffix(selected.label),this.mode,config.get<Record<string,unknown>>('contextBudgets',{})??{},config.get<number>('rotationThreshold',0.75));
     const selection=config.get<boolean>('nativeModelPicker',true)?resolveDesktopSelection(_options,this.mode,base.limit):{};
-    return desktopRoute(model.id,selected.label,this.mode,selection);
+    return desktopRoute(model.id,selected.label,this.mode,selection,this.sync);
    }
    // Previously selected Work-only models under the old UI vendor are still
    // routable, but are no longer advertised under ChatGPT.

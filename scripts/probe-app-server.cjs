@@ -58,5 +58,5 @@ if (!binary || !path.isAbsolute(binary)) {
       process.exitCode = 1;
     } else console.log(JSON.stringify({ ok: true, ...result }));
   });
-  send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'lv24-agent-mcp-probe', version: '0.3.0' } } });
+  send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'lv24-chatgpt-extension-probe', version: '0.3.0' } } });
 }

@@ -1,4 +1,4 @@
-# Руководство для LLM-агентов — LV24 Agents
+# Руководство для LLM-агентов — LV24 ChatGPT Extension
 
 [English](AGENTS.md) · [Русский](AGENTS.ru.md) · [简体中文](AGENTS.zh-CN.md)
 

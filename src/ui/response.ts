@@ -132,21 +132,35 @@ export class ResponseTracker {
   constructor(private readonly startCount: number, private readonly baselineUsers: number,
               private readonly emit: (text: string) => void, private readonly streaming = true, private readonly baselineKeys: readonly string[] = [], private readonly requireTurnKey=false) {}
   validate(state:ResponseSnapshot):void {
-    if (this.baselineKeys.length && !this.baselineKeys.every((key,i)=>state.turnKeys?.[i]===key)) throw Error('ChatGPT conversation changed during the request.');
-    if (state.count < this.startCount || state.count > this.startCount+1 ||
-        state.userCount > this.baselineUsers+1) throw Error('ChatGPT conversation changed during the request.');
     const keys=state.turnKeys??[];
-    if(keys.length>this.baselineKeys.length+1||keys.some(k=>!k)||new Set(keys).size!==keys.length)throw Error('ChatGPT conversation changed during the request.');
-    const newKey=keys.length===this.baselineKeys.length+1?keys.at(-1):undefined;
+    if(keys.some(k=>!k)||new Set(keys).size!==keys.length)throw Error('ChatGPT conversation changed during the request.');
+    let newKey:string|undefined;
+    if(this.requireTurnKey){
+      const anchor=this.baselineKeys[this.baselineKeys.length-1];
+      if(anchor){
+        const anchorIndex=keys.indexOf(anchor);
+        if(anchorIndex<0)throw Error('ChatGPT conversation changed during the request.');
+        const afterAnchor=keys.slice(anchorIndex+1);
+        if(afterAnchor.length>1)throw Error('ChatGPT conversation changed during the request.');
+        newKey=afterAnchor[0];
+      }else{
+        if(keys.length>1)throw Error('ChatGPT conversation changed during the request.');
+        newKey=keys[0];
+      }
+    }else{
+      if(this.baselineKeys.length&&!this.baselineKeys.every((key,i)=>keys[i]===key))throw Error('ChatGPT conversation changed during the request.');
+      if(state.count<this.startCount||state.count>this.startCount+1||state.userCount>this.baselineUsers+1||
+          keys.length>this.baselineKeys.length+1)throw Error('ChatGPT conversation changed during the request.');
+      newKey=keys.length===this.baselineKeys.length+1?keys.at(-1):undefined;
+    }
     if(this.responseTurnKey&&newKey!==this.responseTurnKey)throw Error('ChatGPT conversation changed during the request.');
     if(newKey){this.responseTurnKey=newKey;this.responseIdentity??=state.identity;}
     if(this.responseIdentity&&this.responseIdentity!==state.identity)throw Error('ChatGPT conversation changed during the request.');
-    if(this.requireTurnKey&&state.count>this.startCount&&!newKey)throw Error('New Desktop response cannot be tied to the submitted turn.');
   }
   accept(state: ResponseSnapshot): string | undefined {
     this.validate(state);
     if (state.streaming) this.sawStreaming = true;
-    if (state.count <= this.startCount || !state.text) return;
+    if ((this.requireTurnKey ? !this.responseTurnKey : state.count <= this.startCount) || !state.text) return;
     if (this.responseIdentity && this.responseIdentity !== state.identity) throw Error('ChatGPT conversation changed during the request.');
     this.responseIdentity = state.identity;
     const same = state.text === this.last;

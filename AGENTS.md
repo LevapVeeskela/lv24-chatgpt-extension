@@ -1,4 +1,4 @@
-# Agent operating guide — LV24 Agents
+# Agent operating guide — LV24 ChatGPT Extension
 
 [English](AGENTS.md) · [Русский](AGENTS.ru.md) · [简体中文](AGENTS.zh-CN.md)
 

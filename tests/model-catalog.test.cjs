@@ -62,7 +62,7 @@ test('four manifest vendors, old extension identity and new canonical repository
  const m=require('../package.json');
  assert.deepEqual(m.contributes.languageModelChatProviders.map(p=>p.displayName),['ChatGPT','ChatGPT Work','Codex','LV24 Orchestrator']);
  assert.equal(m.name,'lv24-codex-chatgpt');assert.equal(m.publisher,'lv24');
- assert.equal(m.repository.url,'https://github.com/LevapVeeskela/lv24-agents.git');
+ assert.equal(m.repository.url,'https://github.com/LevapVeeskela/lv24-chatgpt-extension.git');
  assert.equal(m.contributes.configuration.properties['lv24.desktop.chatReasoningLevel'].enum.includes('3'),false);
  assert.equal(m.contributes.configuration.properties['lv24.desktop.workReasoningLevel'].enum.includes('3'),true);
 });

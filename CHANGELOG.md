@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.10.0 — cross-client conversation synchronization and project rename
+
+- Add a **Synchronize conversations** sidebar action and command, plus automatic 15-second idle polling.
+- Read completed turns from ChatGPT Desktop through the existing loopback CDP bridge, optional ChatGPT Web through an explicitly configured loopback Chrome CDP port, and user-facing Codex Desktop/TUI session files. Internal `codex exec` and subagent sessions are excluded.
+- Queue imported turns locally per workspace, deduplicate exact messages and merge external user/assistant context into the next successful ChatGPT, Codex or Orchestrator request. No request is replayed and Copilot's visible transcript is not rewritten.
+- Reuse the same verified ChatGPT Desktop thread when externally appended turns can be anchored safely; otherwise start a bounded context handoff with the merged history.
+- Keep synchronization read-only: no navigation, typing, send, stop-generation or approval actions. Skip active generations and unsent composer drafts.
+- Harden response tracking against older turns materialized by Desktop history synchronization; still reject a missing baseline anchor or multiple unexpected new turns.
+- Enrich the 45-second no-progress warning and diagnostics with response state metadata, and preserve the underlying cause of uncertain Desktop delivery.
+- Rename the local project and GitHub repository to `lv24-chatgpt-extension`. Keep the VS Code extension identifier `lv24.lv24-codex-chatgpt` and vendor/model IDs stable for upgrade compatibility.
+
 ## 0.9.9 — Desktop streaming delivery and provider capability hardening
 
 - EN: Capture the live `data-dil-response` renderer while ChatGPT Desktop is generating, group response content by verified turn, and recognize the completed turn state. Keep compatibility with the legacy `data-response-body` renderer.
@@ -18,8 +29,8 @@
 - An unreachable local CDP endpoint now produces an actionable non-retriable bridge notice instead of a generic fetch failure that can trigger repeated Copilot model retries.
 - Remote Commander process presence does not prove cloud registration; the launcher log is stored in extension global storage. No remote processes are terminated automatically.
 - EN: Corrected the Activity Bar view-container identifier to satisfy VS Code manifest validation; the management view remains registered under its existing view ID.
-- RU: Исправлен идентификатор контейнера Activity Bar: VS Code теперь может зарегистрировать панель LV24 Agents в боковой панели.
-- 中文：修正 Activity Bar 视图容器标识符，使 VS Code 能正确注册 LV24 Agents 侧边栏。
+- RU: Исправлен идентификатор контейнера Activity Bar: VS Code теперь может зарегистрировать панель LV24 ChatGPT Extension в боковой панели.
+- 中文：修正 Activity Bar 视图容器标识符，使 VS Code 能正确注册 LV24 ChatGPT Extension 侧边栏。
 
 ## 0.9.7 — busy Desktop retry hotfix
 
@@ -53,7 +64,7 @@
 - EN: Separate ChatGPT, ChatGPT Work, Codex and LV24 Orchestrator catalogs; live Desktop picker discovery and per-mode cache; exact mode checks; selected-transport Codex discovery and separate reasoning settings.
 - RU: Четыре независимых провайдера, динамические каталоги, проверка режима и отдельный reasoning.
 - 中文：四个独立提供者、动态模型目录、模式验证和独立推理设置。
-- Repository renamed to lv24-agents; extension ID, existing compatible model IDs and Apache-2.0 attribution retained. Old selections may require reselection.
+- At 0.9.9 the repository was named lv24-agents; 0.10.0 renames it to lv24-chatgpt-extension. The VS Code extension ID, compatible model IDs and Apache-2.0 attribution remain stable.
 - Live ordinary Chat and App Server catalogs verified. Work catalog requires discovery in that mode. No automatic mode switch. Experimental pre-release limitations remain.
 
 ## 0.9.2 — Apache-2.0 licensing

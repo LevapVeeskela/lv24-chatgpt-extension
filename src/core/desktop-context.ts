@@ -9,7 +9,7 @@ export { estimateTokens } from './token-budget';
 export interface ContextBudget { limit: number; reserve: number; threshold: number; adaptive?:boolean }
 export interface DesktopIdentity { turnKeys: readonly string[]; text: string; identity: string }
 export interface ContextPlan { prompt: string; reuse: boolean; inputTokens: number; estimatedUsed?: number; omitted: number; reason: string; responseReserve?:number; inputCeiling?:number }
-interface Session { scope: string; prefix: string; identity: string; used: number; lastOutput:number }
+interface Session { scope: string; prefix: string; identity: string; pageIdentity:string; turnKeys:readonly string[]; transcript:readonly TranscriptMessage[]; used: number; lastOutput:number }
 export function budgetFor(model: string, mode: string, overrides: Record<string,unknown> = {}, threshold = 0.75): ContextBudget {
   const family = defaultContext(model,mode);
   const key = mode + ':' + model;
@@ -54,11 +54,32 @@ export class DesktopContextManager {
     return {prompt:packed.prompt,reuse:false,inputTokens:estimateTokens(packed.prompt),estimatedUsed:estimateTokens(packed.prompt),omitted:packed.omitted,
       reason:matching?'context-budget':'new-or-unverified-session',responseReserve,inputCeiling:freshCeiling};
   }
+  /** Adopt newly observed messages appended to the same verified Desktop thread. */
+  adoptExternal(scope:string,state:DesktopIdentity,external:readonly {turnKey:string;role:'user'|'assistant';text:string}[]):boolean{
+    const prior=this.session;
+    if(!prior||prior.scope!==scope||prior.pageIdentity!==state.identity||!prior.turnKeys.length)return false;
+    const anchor=prior.turnKeys.at(-1);
+    const anchorIndex=anchor?state.turnKeys.indexOf(anchor):-1;
+    if(anchorIndex<0)return false;
+    const appendedKeys=state.turnKeys.slice(anchorIndex+1);
+    if(!appendedKeys.length)return false;
+    const allowed=new Set(appendedKeys);
+    const additions=external.filter(message=>allowed.has(message.turnKey)).map(message=>({role:message.role,text:cleanUserPrompt(message.text)})).filter(message=>message.text);
+    if(!additions.length||appendedKeys.some(key=>!external.some(message=>message.turnKey===key)))return false;
+    const transcript=[...prior.transcript,...additions];
+    const fp=fingerprint(state);
+    if(!fp)return false;
+    this.session={...prior,identity:fp,pageIdentity:state.identity,turnKeys:[...state.turnKeys],transcript,
+      prefix:hash(transcript),used:prior.used+estimateTokens(additions.map(message=>message.text).join('\n\n'))};
+    return true;
+  }
   commit(scope:string,messages:readonly TranscriptMessage[],state:DesktopIdentity,plan:ContextPlan,answer:string):void{
     const fp=fingerprint(state);
     const lastOutput=estimateTokens(answer);
+    const transcript=[...normalized(messages),{role:'assistant' as const,text:cleanUserPrompt(answer)}];
     const used=(plan.reuse?this.session?.used??0:0)+plan.inputTokens+lastOutput;
-    this.session=fp?{scope,identity:fp,prefix:hash([...normalized(messages),{role:'assistant',text:cleanUserPrompt(answer)}]),used,lastOutput}:undefined;
+    this.session=fp?{scope,identity:fp,pageIdentity:state.identity,turnKeys:[...state.turnKeys],transcript,
+      prefix:hash(transcript),used,lastOutput}:undefined;
   }
   invalidate():void{this.session=undefined;}
 }

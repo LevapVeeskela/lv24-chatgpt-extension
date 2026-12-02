@@ -158,7 +158,7 @@ export async function runAppServer(options: AppServerOptions): Promise<{threadId
     return object(result);
   };
   try {
-    await request('initialize', {clientInfo:{name:'lv24-agent-mcp',version:'0.8.0'}});
+    await request('initialize', {clientInfo:{name:'lv24-chatgpt-extension',version:'0.10.0'}});
     rpc.notify('initialized');
     if (options.signal.aborted) throw Error('Cancelled.');
     const start = await request('thread/start', {

@@ -12,6 +12,8 @@ import { readRepository } from '../core/repository-state';
 import { routeRepository, routeInstruction } from '../core/repository-router';
 import { desktopRoute } from '../core/desktop-route';
 import { ORCHESTRATOR_MODELS, orchestratorRoute } from '../core/orchestrator-route';
+import { buildPrompt } from '../ui/prompt';
+import type { ConversationSyncService } from '../core/conversation-sync';
 
 function toModelInfo(model: CodexCatalogModel): vscode.LanguageModelChatInformation {
   const contextWindow = model.context_window ?? model.max_context_window ?? 48_000;
@@ -38,7 +40,7 @@ function toModelInfo(model: CodexCatalogModel): vscode.LanguageModelChatInformat
 const UI_ALIASES = desktopModels(true);
 
 export class CodexChatProvider implements vscode.LanguageModelChatProvider, vscode.Disposable {
-  constructor(private readonly gateway: AgentGateway) {}
+  constructor(private readonly gateway: AgentGateway, private readonly sync?:ConversationSyncService) {}
   private models: vscode.LanguageModelChatInformation[] = [];
   private catalogTransport = '';
   private checkedAt = 0;
@@ -85,25 +87,29 @@ export class CodexChatProvider implements vscode.LanguageModelChatProvider, vsco
   ): Promise<void> {
     await this.gateway.respond(messages, token, progress, () => {
       const alias = UI_ALIASES.find(candidate => candidate.id === model.id);
-      if (alias) return desktopRoute(alias.id, alias.label);
+      if (alias) return desktopRoute(alias.id, alias.label,undefined,{},this.sync);
       const folders = vscode.workspace.workspaceFolders ?? [];
       if (folders.length !== 1 || folders[0].uri.scheme !== 'file') {
         throw new Error('Open a single trusted local workspace folder before running Codex.');
       }
       const cwd = folders[0].uri.fsPath;
-      if (ORCHESTRATOR_MODELS.some(m=>m.id===model.id)) return orchestratorRoute(model.id,cwd,folders[0].uri.toString());
+      if (ORCHESTRATOR_MODELS.some(m=>m.id===model.id)) return orchestratorRoute(model.id,cwd,folders[0].uri.toString(),this.sync);
       const config = vscode.workspace.getConfiguration('lv24.codex');
       const transport = config.get<string>('transport', 'cli');
       if(this.catalogTransport===transport&&this.models.length&&!this.models.some(m=>m.id===model.id))throw Error('Codex model is no longer in the detected catalog. Refresh models.');
       const useAppServer = transport === 'app-server';
       const askApproval = config.get<string>('approvalMode', 'deny') === 'ask';
+      const sync=this.sync;
       return {
         resource: 'codex-workspace:' + (process.platform === 'win32' ? cwd.toLowerCase() : cwd),
         workspace: folders[0].uri.toString(), transport: useAppServer ? 'codex-app-server' : 'codex-cli', model: model.id,
         async run(request) {
           const routing = vscode.workspace.getConfiguration('lv24.repository');
           const policy = routing.get<boolean>('fallbackEnabled',true) ? repositoryPolicy(routing.get<string>('githubRepository','')) : '';
-          const prompt = [policy,request.memoryContext??'',request.prompt].filter(Boolean).join('\n\n');
+          const pending=sync?.pendingMessages()??[];
+          const pendingIds=pending.map(message=>message.id);
+          const transcript=sync?sync.mergeTranscript(request.transcript,pending):request.transcript;
+          const prompt = [policy,request.memoryContext??'',buildPrompt(transcript)].filter(Boolean).join('\n\n');
           if (useAppServer) {
             const result = await runAppServer({
               binary: findCodexBinary(), cwd, model: model.id, prompt,
@@ -127,12 +133,14 @@ export class CodexChatProvider implements vscode.LanguageModelChatProvider, vsco
                 return choice === 'Approve once' && !signal.aborted && vscode.workspace.isTrusted;
               } : undefined
             });
+            sync?.acknowledge(pendingIds);
             return result.threadId;
           }
           const result = await runCodex({
             binary: findCodexBinary(), model: model.id, prompt,
             cwd, signal: request.signal, onText: request.emit
           });
+          sync?.acknowledge(pendingIds);
           return result.threadId;
         }
       };

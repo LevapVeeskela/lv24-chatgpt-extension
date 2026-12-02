@@ -1,4 +1,4 @@
-# LLM 智能体操作指南 — LV24 Agents
+# LLM 智能体操作指南 — LV24 ChatGPT Extension
 
 [English](AGENTS.md) · [Русский](AGENTS.ru.md) · [简体中文](AGENTS.zh-CN.md)
 

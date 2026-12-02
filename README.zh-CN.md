@@ -1,12 +1,12 @@
-<p align="center"><img src="resources/icon.png" alt="LV24 Agents" width="128"></p>
+<p align="center"><img src="resources/icon.png" alt="LV24 ChatGPT Extension" width="128"></p>
 
-# LV24 Agents — VS Code 的 ChatGPT 与 Codex 集成
+# LV24 ChatGPT Extension — VS Code 的 ChatGPT 与 Codex 集成
 
 [English](README.md) · [Русский](README.ru.md) · **简体中文**
 
 目前托管于私有仓库的非官方 VS Code 扩展，将原生 Codex 智能体和 Windows ChatGPT 桌面界面接入 VS Code Chat（包括兼容的 Copilot Chat 模型选择器）。管理传输方式、智能体编排、内部会话轮换及中断任务恢复，而无需重置用户可见的对话。
 
-[发行版本](https://github.com/LevapVeeskela/lv24-agents/releases) · [智能体指南](AGENTS.zh-CN.md) · [技术历史](docs/technical-history-through-0.9.0.md)
+[发行版本](https://github.com/LevapVeeskela/lv24-chatgpt-extension/releases) · [智能体指南](AGENTS.zh-CN.md) · [技术历史](docs/technical-history-through-0.9.0.md)
 
 > Apache-2.0 预发行版。与 OpenAI、Microsoft 或 GitHub 无官方关联。这不是通用模型 API，也不是绕过订阅、配额或服务限制的方式。请使用已授权的账户和工具，并遵守相关服务条款。
 
@@ -16,25 +16,26 @@
 | --- | --- |
 | Codex CLI / App Server | 原生智能体执行、JSON-RPC 流式输出与取消；默认 CLI。 |
 | ChatGPT Desktop | 实验性 Windows UI 桥接、验证模型选择、推理档位和稳定 Markdown 块流式输出。 |
+| 对话同步 | 侧栏手动同步按钮，并在空闲时轮询 ChatGPT Desktop、可选 ChatGPT Web CDP 和用户 Codex Desktop 会话。外部轮次会合并到下一次 LV24 请求，不会重放请求或改写 Copilot 可见历史。 |
 | 上下文轮换 | 按模型和模式估算预算，必要时创建新内部会话并迁移有限历史；Copilot 可见对话不变。 |
 | 仓库路由 | App Server 发现真实 MCP 工具，先验证 Desktop Commander，再验证 GitHub 仓库、分支和 HEAD；CLI/Desktop 使用智能体指令。 |
 | 智能体编排 | Analysis 和 Implementation 虚拟模型；规划器、1–4 个分析智能体、依赖调度、综合与单个明确批准的写入智能体。 |
 | 记忆与恢复 | 本地任务元数据、Git 检查点、用户维护的项目笔记和未解决任务。 |
 | 启动连接初始化 | VS Code 启动后初始化 ChatGPT Desktop CDP、Remote Desktop Commander、Codex 模型目录和只读 MCP 检查。 |
-| 管理面板 | LV24 Agents 原生侧边栏：连接诊断、角色设置、任务依赖、进度及估算上下文。 |
+| 管理面板 | LV24 ChatGPT Extension 原生侧边栏：连接诊断、角色设置、任务依赖、进度及估算上下文。 |
 
 ## 安装
 
 要求：VS Code 1.146+、受信任的本地工作区；Codex 传输需要已授权并登录的 Codex CLI；可选 UI 桥接需要 Windows ChatGPT Desktop。模型与工具取决于账户和运行环境。
 
-1. 从私有 [GitHub 发行版](https://github.com/LevapVeeskela/lv24-agents/releases) 获取 VSIX，或在本地构建。
+1. 从私有 [GitHub 发行版](https://github.com/LevapVeeskela/lv24-chatgpt-extension/releases) 获取 VSIX，或在本地构建。
 2. 在 VS Code 执行 **Extensions: Install from VSIX...**，或运行：
 
 ```powershell
-code --install-extension .\lv24-codex-chatgpt-0.9.9.vsix --force
+code --install-extension .\lv24-chatgpt-extension-0.10.0.vsix --force
 ```
 
-3. 重新加载 VS Code，打开受信任的项目，并进入 Activity Bar 中的 **LV24 Agents**。
+3. 重新加载 VS Code，打开受信任的项目，并进入 Activity Bar 中的 **LV24 ChatGPT Extension**。
 4. 默认情况下，如果 ChatGPT Desktop 已关闭，LV24 会使用本地 CDP 启动它；仅当未检测到运行中的远程进程时才启动官方 Remote Desktop Commander；预热 Codex 模型目录，并在打开一个受信任的本地工作区时执行有时限的只读 MCP 检查。
 5. 如果 ChatGPT 已打开但没有 CDP，LV24 会先询问是否重启；请先保存草稿并结束活动响应。可使用 **LV24: Connect All Services** 手动重试。进程检测会避免重复启动 Remote Commander，但本身不能证明云端注册成功。CDP 必须仅监听回环地址，切勿向网络公开调试端口。
 
@@ -47,6 +48,17 @@ code --install-extension .\lv24-codex-chatgpt-0.9.9.vsix --force
 
 编排选项是虚拟提供者模型，并非 Copilot 新增的原生模式。多次生成会消耗相应 Codex 配额。
 
+## 对话同步
+
+LV24 ChatGPT 侧栏提供 **同步对话** 按钮，也可从命令面板运行 **LV24: Synchronize Conversations**。该操作只读取历史记录，不会发送消息、切换对话、中断生成或重放请求。
+
+默认每 15 秒在空闲时自动轮询，并且只导入已完成的轮次：
+- **ChatGPT Desktop：** 使用现有本机 UI Bridge。
+- **Codex Desktop / TUI：** 只读读取 `%USERPROFILE%\.codex\sessions` 中面向用户的会话记录；排除内部 `codex exec` 和子代理会话。
+- **ChatGPT Web（可选）：** 将 `lv24.desktop.webDebugPort` 设置为本机 Chrome 远程调试端口，例如 `9223`。使用独立 Chrome 配置文件启动 `chrome.exe --remote-debugging-port=9223 --user-data-dir="%LOCALAPPDATA%\LV24\ChatGPTWebProfile"`，登录 ChatGPT，并确保端口仅绑定本机。该配置文件必须恰好打开一个 ChatGPT 标签页。默认值 `0` 表示禁用浏览器捕获。
+
+检测到的外部用户消息和助手回答会暂存在当前 VS Code 工作区，并合并到下一次成功的 ChatGPT、Codex 或 Orchestrator 请求中。Copilot 历史中完全相同的消息会去重。VS Code Language Model API 不允许扩展改写 Copilot 的可见聊天记录；同步只更新下一次请求的上下文，不修改聊天 UI。如果来源仍在生成，或输入框中存在未发送草稿，则等待其空闲后再读取。
+
 ## 推荐设置
 
 ```json
@@ -56,6 +68,9 @@ code --install-extension .\lv24-codex-chatgpt-0.9.9.vsix --force
   "lv24.desktop.reasoningLevel": "2",
   "lv24.desktop.stream": true,
   "lv24.desktop.timeoutSeconds": 900,
+  "lv24.desktop.syncEnabled": true,
+  "lv24.desktop.syncIntervalSeconds": 15,
+  "lv24.desktop.webDebugPort": 0,
   "lv24.desktop.reuseVerifiedChat": true,
   "lv24.desktop.rotationThreshold": 0.75,
   "lv24.desktop.contextBudgets": {
@@ -118,7 +133,7 @@ VS Code 1.148.0 安装 VSIX 时可能产生 Node.js DEP0169（旧版 url.parse()
 
 ## 模型菜单与自适应上下文（0.9.5）
 
-点击 ChatGPT 或 ChatGPT Work 模型右侧箭头。兼容的 VS Code 可显示原生 **Context Size (LV24 estimate)** 和 **Thinking Effort** 选项。总预算预设：16K、24K、32K、48K、64K、128K、256K、400K、512K。通过 LV24 配置模型上下文预算或 LV24 Agents 侧栏的 Settings 可自定义 2,048–1,000,000。contextSize 表示输入预算，加声明的响应预留即为总预算。这些是运行估计，并非官方模型容量。可选最大值与内部轮换阈值独立，默认保守预算不变。不兼容时关闭 lv24.desktop.nativeModelPicker，使用 LV24 设置与各模式推理设置。原生字段属于仍在演进的 chatProvider API；已核实本机 VS Code 1.148.0 宿主实现，尚未完成可视界面 E2E。
+点击 ChatGPT 或 ChatGPT Work 模型右侧箭头。兼容的 VS Code 可显示原生 **Context Size (LV24 estimate)** 和 **Thinking Effort** 选项。总预算预设：16K、24K、32K、48K、64K、128K、256K、400K、512K。通过 LV24 配置模型上下文预算或 LV24 ChatGPT Extension 侧栏的 Settings 可自定义 2,048–1,000,000。contextSize 表示输入预算，加声明的响应预留即为总预算。这些是运行估计，并非官方模型容量。可选最大值与内部轮换阈值独立，默认保守预算不变。不兼容时关闭 lv24.desktop.nativeModelPicker，使用 LV24 设置与各模式推理设置。原生字段属于仍在演进的 chatProvider API；已核实本机 VS Code 1.148.0 宿主实现，尚未完成可视界面 E2E。
 
 使用 o200k_base 和安全余量估算普通文本令牌，对极大或异常输入采用保守回退。实际私有分词器和服务器压缩不可见。自适应预留根据最近验证的回答调整；保留当前请求，空间允许时保留明确标记的决策与测试原文摘录。诊断显示估算用量、总预算、有效输入上限、预留及推理档位。
 

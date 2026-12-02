@@ -8,6 +8,7 @@ import { inspectManualAction,type ManualAction } from './manual-action';
 import { DesktopRequestStateError } from './request-state';
 import { DesktopModeManager, inferPickerMode, parseScreenMode, type ModeOptions, type PickerEvidence } from './mode-manager';
 import { inspectResponse, ResponseTracker, type ResponseSnapshot } from './response';
+import { inspectConversation, type ConversationSnapshot } from './conversation';
 
 const execFileAsync = promisify(execFile);
 const DEBUG_PORT = 9222;
@@ -332,12 +333,32 @@ export interface DesktopRequestOptions extends ModeOptions {
   readonly stream?: boolean;
   readonly onText?: (text: string) => void;
   readonly onUserAction?: (kind:ManualAction) => void;
-  readonly onStalled?:()=>void;
+  readonly onStalled?:(state:ResponseSnapshot)=>void;
   readonly plan?: (mode: string, state: ResponseSnapshot) => {prompt:string;reuse:boolean};
   readonly onComplete?: (mode: string, state: ResponseSnapshot, answer: string) => void;
 }
 async function snapshot(client: CdpClient): Promise<ResponseSnapshot> {
   return client.evaluate<ResponseSnapshot>('(' + inspectResponse.toString() + ')()');
+}
+
+/** Read-only conversation capture; never navigates, types or sends. */
+async function readConversation(connect:()=>Promise<CdpClient>):Promise<ConversationSnapshot|undefined>{
+  if(bridgeBusy)return undefined;
+  bridgeBusy=true;
+  let client:CdpClient|undefined;
+  try{
+    client=await connect();
+    return await client.evaluate<ConversationSnapshot>('('+inspectConversation.toString()+')()');
+  }finally{
+    client?.close();
+    bridgeBusy=false;
+  }
+}
+export function readDesktopConversationIfIdle():Promise<ConversationSnapshot|undefined>{
+  return readConversation(()=>CdpClient.connect(DEBUG_PORT));
+}
+export function readChatGptWebConversationIfIdle(port:number):Promise<ConversationSnapshot|undefined>{
+  return readConversation(()=>CdpClient.connectWeb(port));
 }
 
 async function waitForAnswer(client: CdpClient, baseline: ResponseSnapshot, signal: AbortSignal,
@@ -360,7 +381,7 @@ async function waitForAnswer(client: CdpClient, baseline: ResponseSnapshot, sign
     }
     waiting=undefined;
     if(state.text!==lastText){lastText=state.text;lastProgress=Date.now();}
-    if(!stalled&&Date.now()-lastProgress>=45000){stalled=true;options.onStalled?.();}
+    if(!stalled&&Date.now()-lastProgress>=45000){stalled=true;options.onStalled?.(state);}
     const result = tracker.accept(state);
     if (result !== undefined) {
       if (options.onText && options.stream === false) options.onText(result);
